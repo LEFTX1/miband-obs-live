@@ -1,0 +1,22 @@
+{
+  "versionCode": 2,
+  "versionName": "1.1.0",
+  "forceUpdate": false,
+  "sha256": "0495c121ae4211499d1aa3ca668a2de91acec277305d547bb8510c84e4e00245",
+  "sizeBytes": 8094612,
+  "repoUrl": "https://github.com/LEFTX1/miband-obs-live",
+  "changelog": "1. 新增提前或连接后再开启心率广播全兼容（GATT 缓存刷新 + onServiceChanged + 自动唤醒订阅 + 已配对/已连手环识别）\n2. 新增双向直连电脑 3030 推流与样式实时双向同步（绕过手机 VPN 阻挡）\n3. 接入多镜像云端自更新引擎（ghfast/gh-proxy/jsDelivr + SHA-256 校验与跨版本合并日志）",
+  "releaseHistory": [
+    {
+      "versionCode": 2,
+      "versionName": "1.1.0",
+      "notes": "1. 新增提前或连接后再开启心率广播全兼容（GATT 缓存刷新 + onServiceChanged + 自动唤醒订阅 + 已配对/已连手环识别）\n2. 新增双向直连电脑 3030 推流与样式实时双向同步（绕过手机 VPN 阻挡）\n3. 接入多镜像云端自更新引擎（ghfast/gh-proxy/jsDelivr + SHA-256 校验与跨版本合并日志）"
+    }
+  ],
+  "apkMirrors": [
+    "https://ghfast.top/https://github.com/LEFTX1/miband-obs-live/releases/download/v1.1.0/MiBandPulse-v1.1.0-release.apk",
+    "https://gh-proxy.com/https://github.com/LEFTX1/miband-obs-live/releases/download/v1.1.0/MiBandPulse-v1.1.0-release.apk",
+    "https://github.com/LEFTX1/miband-obs-live/releases/download/v1.1.0/MiBandPulse-v1.1.0-release.apk"
+  ],
+  "fallbackPageUrl": "https://github.com/LEFTX1/miband-obs-live/releases"
+}

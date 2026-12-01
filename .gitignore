@@ -1,0 +1,28 @@
+# Signing secrets & machine-local configs (NEVER commit)
+android/keystore/
+android/keystore.properties
+android/local.properties
+*.jks
+*.keystore
+
+# Android & Gradle build outputs
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/.idea/
+*.apk
+*.aab
+*.iml
+.idea/
+
+# Third-party reference clones & local caches
+_refs/
+.gradle/
+node_modules/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.log
+.DS_Store
+Thumbs.db

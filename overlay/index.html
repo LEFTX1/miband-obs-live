@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+<title>MiBand Pulse · OBS Heart Rate Overlay</title>
+<!--PULSE_CONFIG-->
+<style>
+  :root {
+    --accent: #ff3b6b;
+    --accent-glow: rgba(255, 59, 107, 0.55);
+    --fg: #ffffff;
+    --muted: rgba(255, 255, 255, 0.68);
+    --card-bg: rgba(12, 16, 24, 0);
+    --card-border: rgba(255, 255, 255, 0);
+    --scale: 1;
+    --font-size: 68px;
+    --radius: 18px;
+    --font-main: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: transparent !important;
+    overflow: hidden;
+    font-family: var(--font-main);
+    user-select: none;
+  }
+
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #stage {
+    position: relative;
+    transform: scale(var(--scale));
+    transform-origin: center center;
+    transition: transform 0.15s ease;
+  }
+
+  .widget {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 14px 22px;
+    border-radius: var(--radius);
+    background: var(--card-bg);
+    border: 1.5px solid var(--card-border);
+    color: var(--fg);
+    transition: background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+  }
+
+  /* Theme specifics */
+  body[data-theme="glass"] .widget {
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  }
+
+  body[data-theme="cyber"] .widget {
+    clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+    box-shadow: 0 0 24px var(--accent-glow), inset 0 0 18px rgba(6, 217, 255, 0.08);
+    border-radius: 0;
+  }
+
+  body[data-theme="cyber"] .widget::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.03) 0px,
+      rgba(255, 255, 255, 0.03) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+    pointer-events: none;
+  }
+
+  body[data-theme="ecg"] .widget {
+    background-image:
+      linear-gradient(rgba(40, 255, 126, 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(40, 255, 126, 0.06) 1px, transparent 1px);
+    background-size: 14px 14px;
+    box-shadow: 0 0 26px rgba(40, 255, 126, 0.14);
+  }
+
+  body[data-theme="pixel"] .widget {
+    font-family: "Courier New", Consolas, monospace;
+    border-radius: 4px;
+    border-width: 3px;
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.75);
+  }
+
+  body[data-theme="pixel"] .bpm-value {
+    letter-spacing: 2px;
+    text-shadow: 3px 3px 0 rgba(0, 0, 0, 0.85);
+  }
+
+  .heart-slot {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(var(--font-size) * 0.85);
+    height: calc(var(--font-size) * 0.85);
+    flex-shrink: 0;
+  }
+
+  .heart-slot.hidden { display: none; }
+
+  #heart-svg {
+    width: 78%;
+    height: 78%;
+    overflow: visible;
+    will-change: transform;
+    filter: drop-shadow(0 0 12px var(--accent-glow));
+  }
+
+  #heart-path {
+    fill: var(--accent);
+    transition: fill 0.35s ease;
+  }
+
+  #ring-svg {
+    position: absolute;
+    inset: -8%;
+    width: 116%;
+    height: 116%;
+    transform: rotate(-90deg);
+    display: none;
+  }
+
+  body[data-theme="ring"] #ring-svg {
+    display: block;
+  }
+
+  #ring-track {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.14);
+    stroke-width: 6;
+  }
+
+  #ring-arc {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 6;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.35s ease, stroke 0.35s ease;
+  }
+
+  .readout {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 2.3ch;
+  }
+
+  .bpm-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .bpm-value {
+    font-size: var(--font-size);
+    font-weight: 900;
+    line-height: 0.95;
+    font-variant-numeric: tabular-nums;
+    color: var(--fg);
+    text-shadow: 0 2px 16px rgba(0, 0, 0, 0.65), 0 0 22px var(--accent-glow);
+  }
+
+  .bpm-unit {
+    font-size: calc(var(--font-size) * 0.27);
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+  }
+
+  .bpm-unit.hidden { display: none; }
+
+  .zone-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: calc(var(--font-size) * 0.2);
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+  }
+
+  .zone-meta.hidden { display: none; }
+
+  .wave-wrap {
+    width: 148px;
+    height: calc(var(--font-size) * 0.82);
+    display: flex;
+    align-items: center;
+  }
+
+  .wave-wrap.hidden { display: none; }
+
+  #ecg-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* Status dot & OBS Interact controls */
+  #status-pill {
+    position: fixed;
+    left: 10px;
+    bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(15, 20, 30, 0.72);
+    color: #cbd5e1;
+    font-size: 11px;
+    z-index: 900;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  #status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #64748b;
+  }
+
+  #status-dot.connected { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+  #status-dot.connecting { background: #f59e0b; }
+  #status-dot.demo { background: #38bdf8; }
+
+  #gear-btn {
+    position: fixed;
+    top: 10px;
+    right: 10px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(15, 20, 30, 0.85);
+    color: #ffffff;
+    font-size: 17px;
+    cursor: pointer;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s, opacity 0.2s;
+  }
+
+  #gear-btn:hover { transform: rotate(45deg); }
+
+  body.obs-clean #gear-btn,
+  body.obs-clean #status-pill {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  body.obs-clean:hover #gear-btn {
+    opacity: 0.85;
+    pointer-events: auto;
+  }
+
+  #panel {
+    position: fixed;
+    top: 54px;
+    right: 10px;
+    width: 320px;
+    max-height: calc(100vh - 68px);
+    overflow-y: auto;
+    background: rgba(15, 20, 30, 0.94);
+    color: #e2e8f0;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 14px;
+    padding: 14px;
+    z-index: 999;
+    font-size: 12px;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+    display: none;
+  }
+
+  #panel.open { display: block; }
+
+  .p-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: #94a3b8;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin: 10px 0 6px;
+  }
+
+  .p-title:first-child { margin-top: 0; }
+
+  .p-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .p-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .theme-btn {
+    padding: 6px 4px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: #e2e8f0;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .theme-btn.active {
+    border-color: #ff3b6b;
+    background: rgba(255, 59, 107, 0.2);
+    color: #ffffff;
+    font-weight: 700;
+  }
+
+  input[type="text"], input[type="number"] {
+    width: 100%;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 8px;
+    color: #ffffff;
+    padding: 6px 8px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  input[type="range"] { width: 100%; accent-color: #ff3b6b; }
+
+  .btn-primary, .btn-secondary {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: none;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 6px;
+  }
+
+  .btn-primary { background: #ff3b6b; color: #fff; }
+  .btn-secondary { background: rgba(255, 255, 255, 0.1); color: #e2e8f0; }
+
+  .toast {
+    margin-top: 6px;
+    font-size: 11px;
+    color: #4ade80;
+    min-height: 14px;
+  }
+</style>
+</head>
+<body data-theme="neon">
+  <div id="stage">
+    <div class="widget" id="widget">
+      <div class="heart-slot" id="heart-slot">
+        <svg id="ring-svg" viewBox="0 0 100 100">
+          <circle id="ring-track" cx="50" cy="50" r="42" />
+          <circle id="ring-arc" cx="50" cy="50" r="42" stroke-dasharray="263.89" stroke-dashoffset="200" />
+        </svg>
+        <svg id="heart-svg" viewBox="0 0 24 24">
+          <path id="heart-path" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+        </svg>
+      </div>
+
+      <div class="readout">
+        <div class="bpm-row">
+          <span class="bpm-value" id="bpm-val">--</span>
+          <span class="bpm-unit" id="bpm-unit">BPM</span>
+        </div>
+        <div class="zone-meta" id="zone-meta">等待心率广播</div>
+      </div>
+
+      <div class="wave-wrap" id="wave-wrap">
+        <canvas id="ecg-canvas" width="296" height="112"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div id="status-pill">
+    <span id="status-dot"></span>
+    <span id="status-text">连接中...</span>
+  </div>
+
+  <button id="gear-btn" title="自定义叠加样式 (OBS 交互模式可点击)">⚙</button>
+
+  <div id="panel">
+    <div class="p-title">主题风格</div>
+    <div class="p-grid" id="theme-grid">
+      <button class="theme-btn" data-theme="neon">极简霓虹</button>
+      <button class="theme-btn" data-theme="ecg">ECG 心电</button>
+      <button class="theme-btn" data-theme="cyber">赛博 HUD</button>
+      <button class="theme-btn" data-theme="glass">磨砂卡片</button>
+      <button class="theme-btn" data-theme="ring">运动圆环</button>
+      <button class="theme-btn" data-theme="pixel">像素复古</button>
+    </div>
+
+    <div class="p-title">数据源 (留空则自动使用当前页面主机)</div>
+    <div class="p-row">
+      <input type="text" id="cfg-host" placeholder="例: 192.168.1.50:3030" />
+    </div>
+    <div class="p-row">
+      <label><input type="checkbox" id="cfg-demo" /> 本地演示模式 (无需手环预览动效)</label>
+    </div>
+
+    <div class="p-title">外观微调</div>
+    <div class="p-row"><span>整体缩放</span><span id="lbl-scale">100%</span></div>
+    <input type="range" id="cfg-scale" min="50" max="200" value="100" />
+
+    <div class="p-row"><span>字号</span><span id="lbl-font">68px</span></div>
+    <input type="range" id="cfg-font" min="36" max="140" value="68" />
+
+    <div class="p-row"><span>背景透明度</span><span id="lbl-bg">0%</span></div>
+    <input type="range" id="cfg-bg" min="0" max="95" value="0" />
+
+    <div class="p-row"><span>固定主题色 (取消则按心率区间变色)</span></div>
+    <div class="p-row">
+      <label><input type="checkbox" id="cfg-zone" checked /> 开启区间自动变色</label>
+      <input type="color" id="cfg-color" value="#ff3b6b" />
+    </div>
+
+    <div class="p-title">显示开关</div>
+    <div class="p-row"><label><input type="checkbox" id="cfg-heart" checked /> 显示跳动红心</label></div>
+    <div class="p-row"><label><input type="checkbox" id="cfg-ecg" checked /> 显示实时心电波形</label></div>
+    <div class="p-row"><label><input type="checkbox" id="cfg-unit" checked /> 显示 BPM 单位</label></div>
+    <div class="p-row"><label><input type="checkbox" id="cfg-meta" checked /> 显示心率区间标签</label></div>
+
+    <button class="btn-primary" id="btn-apply">应用并重连</button>
+    <button class="btn-secondary" id="btn-copy-url">复制带参数的 OBS URL</button>
+    <button class="btn-secondary" id="btn-reset">恢复默认设置</button>
+    <div class="toast" id="panel-toast"></div>
+  </div>
+
+<script>
+(function () {
+  'use strict';
+
+  var STORAGE_KEY = 'miband_pulse_overlay_v1';
+  var THEME_DEFAULTS = {
+    neon:  { bgAlpha: 0,  borderAlpha: 0,  accent: '#ff3b6b', bgColor: '12,16,24' },
+    ecg:   { bgAlpha: 72, borderAlpha: 38, accent: '#28ff7e', bgColor: '8,18,16' },
+    cyber: { bgAlpha: 76, borderAlpha: 55, accent: '#06d9ff', bgColor: '6,15,24' },
+    glass: { bgAlpha: 64, borderAlpha: 22, accent: '#ff4f79', bgColor: '18,22,32' },
+    ring:  { bgAlpha: 68, borderAlpha: 20, accent: '#ff9500', bgColor: '15,17,22' },
+    pixel: { bgAlpha: 82, borderAlpha: 85, accent: '#ff2d55', bgColor: '24,28,34' }
+  };
+
+  var DEFAULTS = {
+    theme: 'neon',
+    host: '',
+    demo: false,
+    scale: 100,
+    fontSize: 68,
+    bgAlpha: -1, // -1 means follow theme default
+    zoneColor: true,
+    customColor: '#ff3b6b',
+    showHeart: true,
+    showEcg: true,
+    showUnit: true,
+    showMeta: true
+  };
+
+  var params = new URLSearchParams(location.search);
+  var isObs = /OBS\/|obs-project\.com/i.test(navigator.userAgent) || params.get('obs') === '1';
+  if (isObs && params.get('panel') !== '1') {
+    document.body.classList.add('obs-clean');
+  }
+
+  function loadSettings() {
+    var s = Object.assign({}, DEFAULTS);
+    try {
+      var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      Object.assign(s, saved);
+    } catch (e) {}
+
+    if (params.get('theme') && THEME_DEFAULTS[params.get('theme')]) s.theme = params.get('theme');
+    if (params.get('host')) s.host = params.get('host');
+    if (params.get('demo') === '1') s.demo = true;
+    if (params.get('scale')) s.scale = clamp(parseInt(params.get('scale'), 10) || 100, 50, 200);
+    if (params.get('font')) s.fontSize = clamp(parseInt(params.get('font'), 10) || 68, 36, 140);
+    if (params.get('bg')) s.bgAlpha = clamp(parseInt(params.get('bg'), 10) || 0, 0, 95);
+    if (params.get('zone') === '0') s.zoneColor = false;
+    if (params.get('color')) s.customColor = params.get('color');
+    if (params.get('heart') === '0') s.showHeart = false;
+    if (params.get('ecg') === '0') s.showEcg = false;
+    if (params.get('unit') === '0') s.showUnit = false;
+    if (params.get('meta') === '0') s.showMeta = false;
+    return s;
+  }
+
+  function saveSettings() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch (e) {}
+  }
+
+  function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+  var settings = loadSettings();
+  var pulseCfg = window.__PULSE_CONFIG__ || {};
+
+  // Live heart rate state
+  var state = {
+    bpm: 0,
+    smoothBpm: 72,
+    stale: true,
+    connected: false,
+    sensorContact: null,
+    device: '',
+    lastUpdateMs: 0,
+    phase: 0
+  };
+
+  var root = document.documentElement;
+  var bpmValEl = document.getElementById('bpm-val');
+  var bpmUnitEl = document.getElementById('bpm-unit');
+  var zoneMetaEl = document.getElementById('zone-meta');
+  var heartSlotEl = document.getElementById('heart-slot');
+  var heartSvgEl = document.getElementById('heart-svg');
+  var ringArcEl = document.getElementById('ring-arc');
+  var waveWrapEl = document.getElementById('wave-wrap');
+  var ecgCanvas = document.getElementById('ecg-canvas');
+  var ecgCtx = ecgCanvas.getContext('2d');
+  var statusDotEl = document.getElementById('status-dot');
+  var statusTextEl = document.getElementById('status-text');
+
+  function zoneInfo(bpm) {
+    if (!bpm || bpm <= 0) {
+      var td = THEME_DEFAULTS[settings.theme] || THEME_DEFAULTS.neon;
+      return { color: settings.zoneColor ? td.accent : settings.customColor, label: '等待信号' };
+    }
+    if (!settings.zoneColor) {
+      return { color: settings.customColor, label: bpm + ' BPM' };
+    }
+    if (bpm < 100) return { color: settings.theme === 'ecg' ? '#28ff7e' : '#38bdf8', label: '静息区间' };
+    if (bpm < 130) return { color: '#22c55e', label: '热身燃脂' };
+    if (bpm < 160) return { color: '#f59e0b', label: '有氧激战' };
+    return { color: '#ff3b6b', label: '高能爆表' };
+  }
+
+  function hexToRgb(hex) {
+    var m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+    if (!m) return '255,59,107';
+    return parseInt(m[1], 16) + ',' + parseInt(m[2], 16) + ',' + parseInt(m[3], 16);
+  }
+
+  function applyThemeAndStyles() {
+    document.body.setAttribute('data-theme', settings.theme);
+    var td = THEME_DEFAULTS[settings.theme] || THEME_DEFAULTS.neon;
+    var effectiveBg = settings.bgAlpha >= 0 ? settings.bgAlpha : td.bgAlpha;
+    var effectiveBorder = effectiveBg === 0 ? 0 : td.borderAlpha;
+
+    root.style.setProperty('--scale', (settings.scale / 100).toFixed(2));
+    root.style.setProperty('--font-size', settings.fontSize + 'px');
+    root.style.setProperty('--card-bg', 'rgba(' + td.bgColor + ',' + (effectiveBg / 100).toFixed(2) + ')');
+
+    var z = zoneInfo(state.stale ? 0 : state.bpm);
+    root.style.setProperty('--accent', z.color);
+    root.style.setProperty('--accent-glow', 'rgba(' + hexToRgb(z.color) + ',0.52)');
+    root.style.setProperty('--card-border', 'rgba(' + hexToRgb(z.color) + ',' + (effectiveBorder / 100).toFixed(2) + ')');
+
+    heartSlotEl.classList.toggle('hidden', !settings.showHeart);
+    waveWrapEl.classList.toggle('hidden', !settings.showEcg);
+    bpmUnitEl.classList.toggle('hidden', !settings.showUnit);
+    zoneMetaEl.classList.toggle('hidden', !settings.showMeta);
+
+    document.querySelectorAll('#theme-grid .theme-btn').forEach(function (btn) {
+      btn.classList.toggle('active', btn.dataset.theme === settings.theme);
+    });
+  }
+
+  function applySnapshot(data) {
+    if (!data || typeof data !== 'object') return;
+    var rawBpm = typeof data.bpm === 'number' ? data.bpm : (typeof data.heart_rate === 'number' ? data.heart_rate : 0);
+    var isStale = data.stale === true || rawBpm <= 0;
+    state.bpm = rawBpm;
+    state.stale = isStale;
+    state.connected = data.connected !== false;
+    state.sensorContact = typeof data.sensor_contact === 'boolean' ? data.sensor_contact : null;
+    state.device = data.device || '';
+    state.lastUpdateMs = Date.now();
+
+    if (!isStale) {
+      bpmValEl.textContent = String(rawBpm);
+      var z = zoneInfo(rawBpm);
+      var contactSuffix = state.sensorContact === false ? ' · 未贴合' : '';
+      var mockSuffix = data.mock === true ? ' · 模拟流' : '';
+      zoneMetaEl.textContent = z.label + contactSuffix + mockSuffix;
+      var pct = clamp((rawBpm - 40) / 160, 0.05, 1);
+      ringArcEl.setAttribute('stroke-dashoffset', (263.89 * (1 - pct)).toFixed(1));
+    } else {
+      // Keep red heart beating calmly on `--` so viewers don't think something crashed.
+      bpmValEl.textContent = '--';
+      zoneMetaEl.textContent = data.device && data.device.indexOf('等待') !== -1
+        ? data.device
+        : (state.connected ? '等待心率信号' : '等待手环/手机连接');
+      ringArcEl.setAttribute('stroke-dashoffset', '220');
+    }
+
+    var zNow = zoneInfo(isStale ? 0 : rawBpm);
+    root.style.setProperty('--accent', zNow.color);
+    root.style.setProperty('--accent-glow', 'rgba(' + hexToRgb(zNow.color) + ',0.52)');
+  }
+
+  function applyRemoteStyle(remote) {
+    if (!remote || typeof remote !== 'object') return;
+    if (remote.theme && THEME_DEFAULTS[remote.theme] && !params.get('theme')) settings.theme = remote.theme;
+    if (typeof remote.scale === 'number' && !params.get('scale')) settings.scale = clamp(remote.scale, 50, 200);
+    if (typeof remote.fontSize === 'number' && !params.get('font')) settings.fontSize = clamp(remote.fontSize, 36, 140);
+    if (typeof remote.bgAlpha === 'number' && !params.get('bg')) settings.bgAlpha = clamp(remote.bgAlpha, -1, 95);
+    if (typeof remote.zoneColor === 'boolean' && params.get('zone') !== '0') settings.zoneColor = remote.zoneColor;
+    if (typeof remote.customColor === 'string' && !params.get('color')) settings.customColor = remote.customColor;
+    if (typeof remote.showHeart === 'boolean' && params.get('heart') !== '0') settings.showHeart = remote.showHeart;
+    if (typeof remote.showEcg === 'boolean' && params.get('ecg') !== '0') settings.showEcg = remote.showEcg;
+    if (typeof remote.showUnit === 'boolean' && params.get('unit') !== '0') settings.showUnit = remote.showUnit;
+    if (typeof remote.showMeta === 'boolean' && params.get('meta') !== '0') settings.showMeta = remote.showMeta;
+    saveSettings();
+    syncPanelInputs();
+    applyThemeAndStyles();
+  }
+
+  var stylePushTimer = null;
+  function pushStyleSync() {
+    if (settings.demo) return;
+    clearTimeout(stylePushTimer);
+    stylePushTimer = setTimeout(function () {
+      var payload = {
+        type: 'style',
+        style: {
+          theme: settings.theme,
+          scale: settings.scale,
+          fontSize: settings.fontSize,
+          bgAlpha: settings.bgAlpha,
+          zoneColor: settings.zoneColor,
+          customColor: settings.customColor,
+          showHeart: settings.showHeart,
+          showEcg: settings.showEcg,
+          showUnit: settings.showUnit,
+          showMeta: settings.showMeta
+        }
+      };
+      if (activeWs && activeWs.readyState === 1) {
+        try { activeWs.send(JSON.stringify(payload)); return; } catch (e) {}
+      }
+      var ep = resolveEndpoints();
+      var styleUrl = ep.pollUrl.replace(/\/heartrate$/, '/api/style');
+      try {
+        fetch(styleUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).catch(function () {});
+      } catch (e) {}
+    }, 80);
+  }
+
+  // Smooth cardiac phase integrator + P-QRS-T ECG synthesis
+  var ecgSamples = new Array(148).fill(0);
+  var lastFrameTime = performance.now();
+
+  function ecgAmplitude(phase) {
+    // Synthesizes a clean P-QRS-T wave across phase [0..1)
+    if (phase > 0.08 && phase < 0.16) {
+      return 0.16 * Math.sin(((phase - 0.08) / 0.08) * Math.PI); // P wave
+    }
+    if (phase >= 0.20 && phase < 0.23) {
+      return -0.22 * ((phase - 0.20) / 0.03); // Q dip
+    }
+    if (phase >= 0.23 && phase < 0.26) {
+      return -0.22 + 1.18 * ((phase - 0.23) / 0.03); // R spike up
+    }
+    if (phase >= 0.26 && phase < 0.295) {
+      return 0.96 - 1.30 * ((phase - 0.26) / 0.035); // S drop
+    }
+    if (phase >= 0.295 && phase < 0.33) {
+      return -0.34 * (1 - (phase - 0.295) / 0.035); // return to baseline
+    }
+    if (phase >= 0.42 && phase < 0.56) {
+      return 0.26 * Math.sin(((phase - 0.42) / 0.14) * Math.PI); // T wave
+    }
+    return 0;
+  }
+
+  function renderLoop(now) {
+    var dt = Math.min((now - lastFrameTime) / 1000, 0.1);
+    lastFrameTime = now;
+
+    var targetBpm = (!state.stale && state.bpm > 0) ? state.bpm : 64;
+    state.smoothBpm += (targetBpm - state.smoothBpm) * Math.min(1, dt * 4.5);
+    state.phase = (state.phase + dt * (state.smoothBpm / 60)) % 1.0;
+
+    // Lub-dub heartbeat scale curve
+    var lub = Math.exp(-Math.pow(state.phase - 0.24, 2) / 0.0025);
+    var dub = 0.52 * Math.exp(-Math.pow(state.phase - 0.42, 2) / 0.0038);
+    var scale = 1.0 + 0.22 * (lub + dub);
+    heartSvgEl.style.transform = 'scale(' + scale.toFixed(4) + ')';
+
+    if (settings.showEcg) {
+      var val = (!state.stale && state.bpm > 0) ? ecgAmplitude(state.phase) : 0;
+      ecgSamples.push(val);
+      if (ecgSamples.length > 148) ecgSamples.shift();
+      drawEcg();
+    }
+
+    // Local stale watchdog (15s without packet)
+    if (!settings.demo && state.lastUpdateMs > 0 && Date.now() - state.lastUpdateMs > 15000 && !state.stale) {
+      applySnapshot({ bpm: 0, stale: true, connected: false });
+    }
+
+    requestAnimationFrame(renderLoop);
+  }
+
+  function drawEcg() {
+    var w = ecgCanvas.width;
+    var h = ecgCanvas.height;
+    var mid = h * 0.56;
+    var amp = h * 0.38;
+    var accent = getComputedStyle(root).getPropertyValue('--accent').trim() || '#ff3b6b';
+
+    ecgCtx.clearRect(0, 0, w, h);
+    ecgCtx.lineWidth = 3;
+    ecgCtx.lineJoin = 'round';
+    ecgCtx.lineCap = 'round';
+
+    var grad = ecgCtx.createLinearGradient(0, 0, w, 0);
+    grad.addColorStop(0, 'rgba(' + hexToRgb(accent) + ',0.06)');
+    grad.addColorStop(0.75, 'rgba(' + hexToRgb(accent) + ',0.85)');
+    grad.addColorStop(1, '#ffffff');
+    ecgCtx.strokeStyle = grad;
+
+    ecgCtx.beginPath();
+    var step = w / (ecgSamples.length - 1);
+    for (var i = 0; i < ecgSamples.length; i++) {
+      var x = i * step;
+      var y = mid - ecgSamples[i] * amp;
+      if (i === 0) ecgCtx.moveTo(x, y);
+      else ecgCtx.lineTo(x, y);
+    }
+    ecgCtx.stroke();
+
+    var headY = mid - ecgSamples[ecgSamples.length - 1] * amp;
+    ecgCtx.fillStyle = '#ffffff';
+    ecgCtx.beginPath();
+    ecgCtx.arc(w - 2, headY, 3.6, 0, Math.PI * 2);
+    ecgCtx.fill();
+  }
+
+  // Transport manager: WebSocket -> HTTP Long-Poll -> JSONP fallback (supports file:// OBS startup order)
+  var activeWs = null;
+  var activeEs = null;
+  var demoTimer = null;
+  var reconnectTimer = null;
+  var transportGen = 0;
+
+  function resolveEndpoints() {
+    var host = (settings.host || '').trim();
+    if (host) {
+      host = host.replace(/^https?:\/\//i, '').replace(/^wss?:\/\//i, '').replace(/\/+$/, '');
+      return {
+        wsUrl: 'ws://' + host + '/ws',
+        sseUrl: 'http://' + host + '/events',
+        pollUrl: 'http://' + host + '/heartrate',
+        jsonpUrl: 'http://' + host + '/heartrate.js'
+      };
+    }
+    if (pulseCfg.wsUrl) {
+      return {
+        wsUrl: pulseCfg.wsUrl,
+        sseUrl: pulseCfg.sseUrl || '/events',
+        pollUrl: pulseCfg.pollUrl || '/heartrate',
+        jsonpUrl: pulseCfg.jsonpUrl || '/heartrate.js'
+      };
+    }
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      var wsProto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+      return {
+        wsUrl: params.get('ws') || (wsProto + location.host + '/ws'),
+        sseUrl: '/events',
+        pollUrl: '/heartrate',
+        jsonpUrl: '/heartrate.js'
+      };
+    }
+    return {
+      wsUrl: params.get('ws') || 'ws://127.0.0.1:3030/ws',
+      sseUrl: 'http://127.0.0.1:3030/events',
+      pollUrl: 'http://127.0.0.1:3030/heartrate',
+      jsonpUrl: 'http://127.0.0.1:3030/heartrate.js'
+    };
+  }
+
+  function setStatus(cls, text) {
+    statusDotEl.className = cls;
+    statusTextEl.textContent = text;
+  }
+
+  function stopTransports() {
+    transportGen++;
+    if (activeWs) { try { activeWs.close(); } catch (e) {} activeWs = null; }
+    if (activeEs) { try { activeEs.close(); } catch (e) {} activeEs = null; }
+    clearInterval(demoTimer); demoTimer = null;
+    clearTimeout(reconnectTimer); reconnectTimer = null;
+  }
+
+  function startDemo() {
+    stopTransports();
+    setStatus('demo', '演示模式');
+    var t = 0;
+    function tick() {
+      var bpm = Math.round(96 + 28 * Math.sin(t * 0.22) + 10 * Math.sin(t * 0.07));
+      applySnapshot({ bpm: bpm, stale: false, connected: true, sensor_contact: true });
+      t++;
+    }
+    tick();
+    demoTimer = setInterval(tick, 900);
+  }
+
+  function startTransport() {
+    if (settings.demo) {
+      startDemo();
+      return;
+    }
+    stopTransports();
+    var gen = transportGen;
+    var ep = resolveEndpoints();
+    connectWebSocket(ep, gen, 0);
+  }
+
+  function connectWebSocket(ep, gen, failCount) {
+    if (gen !== transportGen) return;
+    setStatus('connecting', '连接中...');
+    var opened = false;
+    var ws;
+    try {
+      ws = new WebSocket(ep.wsUrl);
+      activeWs = ws;
+    } catch (e) {
+      startHttpFallback(ep, gen);
+      return;
+    }
+
+    ws.onopen = function () {
+      if (gen !== transportGen) { try { ws.close(); } catch (e) {} return; }
+      opened = true;
+      failCount = 0;
+      setStatus('connected', 'WS 已连接');
+    };
+
+    ws.onmessage = function (ev) {
+      if (gen !== transportGen) return;
+      try {
+        var msg = JSON.parse(ev.data);
+        if (msg && msg.type === 'style' && msg.style) {
+          applyRemoteStyle(msg.style);
+        } else {
+          applySnapshot(msg);
+        }
+      } catch (e) {}
+    };
+
+    ws.onclose = function () {
+      if (gen !== transportGen) return;
+      activeWs = null;
+      if (!opened && failCount >= 2) {
+        startHttpFallback(ep, gen);
+        return;
+      }
+      setStatus('connecting', '重连中...');
+      reconnectTimer = setTimeout(function () {
+        connectWebSocket(ep, gen, failCount + 1);
+      }, 2000);
+    };
+
+    ws.onerror = function () {
+      try { ws.close(); } catch (e) {}
+    };
+  }
+
+  function startHttpFallback(ep, gen) {
+    if (gen !== transportGen) return;
+    var fetchFails = 0;
+
+    function poll() {
+      if (gen !== transportGen) return;
+      fetch(ep.pollUrl + '?wait=1&_=' + Date.now(), { cache: 'no-store' })
+        .then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        })
+        .then(function (data) {
+          fetchFails = 0;
+          setStatus('connected', 'HTTP 已连接');
+          applySnapshot(data);
+          poll();
+        })
+        .catch(function () {
+          fetchFails++;
+          if (fetchFails >= 2) {
+            startJsonpFallback(ep, gen);
+            return;
+          }
+          setStatus('connecting', '重试中...');
+          reconnectTimer = setTimeout(poll, 1500);
+        });
+    }
+    poll();
+  }
+
+  function startJsonpFallback(ep, gen) {
+    if (gen !== transportGen) return;
+    window.__pulseJsonp = function (data) {
+      if (gen !== transportGen) return;
+      setStatus('connected', 'JSONP 已连接');
+      applySnapshot(data);
+    };
+
+    function loadScript() {
+      if (gen !== transportGen) return;
+      var s = document.createElement('script');
+      s.src = ep.jsonpUrl + '?_=' + Date.now();
+      s.onload = function () { s.remove(); reconnectTimer = setTimeout(loadScript, 800); };
+      s.onerror = function () {
+        s.remove();
+        setStatus('connecting', '等待手机端启动...');
+        reconnectTimer = setTimeout(loadScript, 2000);
+      };
+      document.head.appendChild(s);
+    }
+    loadScript();
+  }
+
+  // Interactive Customizer Panel wiring
+  var panelEl = document.getElementById('panel');
+  var gearBtn = document.getElementById('gear-btn');
+  var cfgHost = document.getElementById('cfg-host');
+  var cfgDemo = document.getElementById('cfg-demo');
+  var cfgScale = document.getElementById('cfg-scale');
+  var cfgFont = document.getElementById('cfg-font');
+  var cfgBg = document.getElementById('cfg-bg');
+  var cfgZone = document.getElementById('cfg-zone');
+  var cfgColor = document.getElementById('cfg-color');
+  var cfgHeart = document.getElementById('cfg-heart');
+  var cfgEcg = document.getElementById('cfg-ecg');
+  var cfgUnit = document.getElementById('cfg-unit');
+  var cfgMeta = document.getElementById('cfg-meta');
+  var toastEl = document.getElementById('panel-toast');
+
+  function syncPanelInputs() {
+    var td = THEME_DEFAULTS[settings.theme] || THEME_DEFAULTS.neon;
+    var bgVal = settings.bgAlpha >= 0 ? settings.bgAlpha : td.bgAlpha;
+    cfgHost.value = settings.host;
+    cfgDemo.checked = settings.demo;
+    cfgScale.value = settings.scale;
+    document.getElementById('lbl-scale').textContent = settings.scale + '%';
+    cfgFont.value = settings.fontSize;
+    document.getElementById('lbl-font').textContent = settings.fontSize + 'px';
+    cfgBg.value = bgVal;
+    document.getElementById('lbl-bg').textContent = bgVal + '%';
+    cfgZone.checked = settings.zoneColor;
+    cfgColor.value = settings.customColor;
+    cfgHeart.checked = settings.showHeart;
+    cfgEcg.checked = settings.showEcg;
+    cfgUnit.checked = settings.showUnit;
+    cfgMeta.checked = settings.showMeta;
+  }
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    setTimeout(function () { if (toastEl.textContent === msg) toastEl.textContent = ''; }, 2400);
+  }
+
+  gearBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    panelEl.classList.toggle('open');
+  });
+
+  document.addEventListener('click', function (e) {
+    if (panelEl.classList.contains('open') && !panelEl.contains(e.target) && e.target !== gearBtn) {
+      panelEl.classList.remove('open');
+    }
+  });
+
+  document.querySelectorAll('#theme-grid .theme-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      settings.theme = btn.dataset.theme;
+      settings.bgAlpha = -1;
+      saveSettings();
+      syncPanelInputs();
+      applyThemeAndStyles();
+      pushStyleSync();
+    });
+  });
+
+  cfgScale.addEventListener('input', function () {
+    settings.scale = parseInt(cfgScale.value, 10);
+    document.getElementById('lbl-scale').textContent = settings.scale + '%';
+    applyThemeAndStyles(); saveSettings(); pushStyleSync();
+  });
+
+  cfgFont.addEventListener('input', function () {
+    settings.fontSize = parseInt(cfgFont.value, 10);
+    document.getElementById('lbl-font').textContent = settings.fontSize + 'px';
+    applyThemeAndStyles(); saveSettings(); pushStyleSync();
+  });
+
+  cfgBg.addEventListener('input', function () {
+    settings.bgAlpha = parseInt(cfgBg.value, 10);
+    document.getElementById('lbl-bg').textContent = settings.bgAlpha + '%';
+    applyThemeAndStyles(); saveSettings(); pushStyleSync();
+  });
+
+  cfgZone.addEventListener('change', function () {
+    settings.zoneColor = cfgZone.checked; applyThemeAndStyles(); saveSettings(); pushStyleSync();
+  });
+  cfgColor.addEventListener('input', function () {
+    settings.customColor = cfgColor.value; applyThemeAndStyles(); saveSettings(); pushStyleSync();
+  });
+  cfgHeart.addEventListener('change', function () {
+    settings.showHeart = cfgHeart.checked; applyThemeAndStyles(); saveSettings(); pushStyleSync();
+  });
+  cfgEcg.addEventListener('change', function () {
+    settings.showEcg = cfgEcg.checked; applyThemeAndStyles(); saveSettings(); pushStyleSync();
+  });
+  cfgUnit.addEventListener('change', function () {
+    settings.showUnit = cfgUnit.checked; applyThemeAndStyles(); saveSettings(); pushStyleSync();
+  });
+  cfgMeta.addEventListener('change', function () {
+    settings.showMeta = cfgMeta.checked; applyThemeAndStyles(); saveSettings(); pushStyleSync();
+  });
+  cfgDemo.addEventListener('change', function () {
+    settings.demo = cfgDemo.checked; saveSettings(); startTransport();
+  });
+
+  document.getElementById('btn-apply').addEventListener('click', function () {
+    settings.host = cfgHost.value.trim();
+    saveSettings();
+    startTransport();
+    showToast('已更新连接配置并重连');
+  });
+
+  document.getElementById('btn-copy-url').addEventListener('click', function () {
+    var q = new URLSearchParams();
+    q.set('theme', settings.theme);
+    q.set('obs', '1');
+    if (settings.host.trim()) q.set('host', settings.host.trim());
+    q.set('scale', String(settings.scale));
+    q.set('font', String(settings.fontSize));
+    if (settings.bgAlpha >= 0) q.set('bg', String(settings.bgAlpha));
+    if (!settings.zoneColor) { q.set('zone', '0'); q.set('color', settings.customColor); }
+    if (!settings.showHeart) q.set('heart', '0');
+    if (!settings.showEcg) q.set('ecg', '0');
+    if (!settings.showUnit) q.set('unit', '0');
+    if (!settings.showMeta) q.set('meta', '0');
+    var base = location.href.split('?')[0];
+    var finalUrl = base + '?' + q.toString();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(finalUrl).then(function () {
+        showToast('已复制带参数 OBS URL');
+      }).catch(function () { showToast(finalUrl); });
+    } else {
+      showToast(finalUrl);
+    }
+  });
+
+  document.getElementById('btn-reset').addEventListener('click', function () {
+    settings = Object.assign({}, DEFAULTS);
+    saveSettings();
+    syncPanelInputs();
+    applyThemeAndStyles();
+    pushStyleSync();
+    startTransport();
+    showToast('已恢复默认样式');
+  });
+
+  syncPanelInputs();
+  applyThemeAndStyles();
+  startTransport();
+  requestAnimationFrame(renderLoop);
+})();
+</script>
+</body>
+</html>

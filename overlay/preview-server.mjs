@@ -1,0 +1,511 @@
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const HTML_PATH = path.join(__dirname, "index.html");
+const RELEASE_APK_PATH = path.resolve(__dirname, "../android/app/build/outputs/apk/release/app-release.apk");
+const DEBUG_APK_PATH = path.resolve(__dirname, "../android/app/build/outputs/apk/debug/app-debug.apk");
+const PORT = Number(process.env.PORT || 3030);
+const DEMO_ON_START = process.argv.includes("--demo") || process.env.DEMO === "1";
+
+let current = {
+  bpm: 0,
+  heart_rate: 0,
+  sensor_contact: null,
+  connected: false,
+  stale: true,
+  mock: false,
+  ble_state: "IDLE",
+  device: "等待手机反向推流...",
+  address: null,
+  rr_ms: [],
+  seq: 1,
+  ts: Date.now()
+};
+
+let currentStyle = {
+  theme: "neon",
+  scale: 100,
+  fontSize: 68,
+  bgAlpha: -1,
+  zoneColor: true,
+  customColor: "#ff3b6b",
+  showHeart: true,
+  showEcg: true,
+  showUnit: true,
+  showMeta: true
+};
+
+const VALID_THEMES = new Set(["neon", "ecg", "cyber", "glass", "ring", "pixel"]);
+
+const wsViewers = new Set();
+const wsPhoneRelays = new Set();
+const sseClients = new Set();
+const waitResolvers = new Set();
+
+function encodeWsFrame(opcode, payloadBuf) {
+  const payload = Buffer.isBuffer(payloadBuf) ? payloadBuf : Buffer.from(String(payloadBuf), "utf8");
+  const len = payload.length;
+  let header;
+  if (len <= 125) {
+    header = Buffer.from([0x80 | (opcode & 0x0f), len]);
+  } else if (len <= 65535) {
+    header = Buffer.alloc(4);
+    header[0] = 0x80 | (opcode & 0x0f);
+    header[1] = 126;
+    header.writeUInt16BE(len, 2);
+  } else {
+    throw new Error("Payload too large");
+  }
+  return Buffer.concat([header, payload]);
+}
+
+function encodeWsText(text) {
+  return encodeWsFrame(0x1, Buffer.from(text, "utf8"));
+}
+
+function createWsReader(onMessage, onClose) {
+  let buf = Buffer.alloc(0);
+  return {
+    push(chunk, sock) {
+      buf = Buffer.concat([buf, chunk]);
+      while (buf.length >= 2) {
+        const b0 = buf[0];
+        const b1 = buf[1];
+        const opcode = b0 & 0x0f;
+        const masked = (b1 & 0x80) !== 0;
+        let len = b1 & 0x7f;
+        let offset = 2;
+        if (len === 126) {
+          if (buf.length < 4) return;
+          len = buf.readUInt16BE(2);
+          offset = 4;
+        } else if (len === 127) {
+          if (buf.length < 10) return;
+          len = Number(buf.readBigUInt64BE(2));
+          offset = 10;
+        }
+        const maskLen = masked ? 4 : 0;
+        if (buf.length < offset + maskLen + len) return;
+
+        let payload = buf.subarray(offset + maskLen, offset + maskLen + len);
+        if (masked) {
+          const mask = buf.subarray(offset, offset + 4);
+          const unmasked = Buffer.alloc(len);
+          for (let i = 0; i < len; i++) {
+            unmasked[i] = payload[i] ^ mask[i % 4];
+          }
+          payload = unmasked;
+        }
+        buf = buf.subarray(offset + maskLen + len);
+
+        if (opcode === 0x8) {
+          try { sock.write(encodeWsFrame(0x8, Buffer.alloc(0))); } catch {}
+          sock.end();
+          onClose();
+          return;
+        }
+        if (opcode === 0x9) {
+          try { sock.write(encodeWsFrame(0xa, payload)); } catch {}
+          continue;
+        }
+        if (opcode === 0x1 || opcode === 0x0) {
+          onMessage(payload.toString("utf8"));
+        }
+      }
+    }
+  };
+}
+
+function sanitizeStyle(input) {
+  if (!input || typeof input !== "object") return null;
+  const s = input.type === "style" && input.style ? input.style : input;
+  const theme = VALID_THEMES.has(s.theme) ? s.theme : currentStyle.theme;
+  const scale = Number.isFinite(Number(s.scale)) ? Math.max(50, Math.min(200, Math.round(Number(s.scale)))) : currentStyle.scale;
+  const fontSize = Number.isFinite(Number(s.fontSize)) ? Math.max(36, Math.min(140, Math.round(Number(s.fontSize)))) : currentStyle.fontSize;
+  const bgAlpha = Number.isFinite(Number(s.bgAlpha)) ? Math.max(-1, Math.min(95, Math.round(Number(s.bgAlpha)))) : currentStyle.bgAlpha;
+  const customColor = typeof s.customColor === "string" && /^#[0-9a-fA-F]{6}$/.test(s.customColor) ? s.customColor : currentStyle.customColor;
+  return {
+    theme,
+    scale,
+    fontSize,
+    bgAlpha,
+    zoneColor: typeof s.zoneColor === "boolean" ? s.zoneColor : currentStyle.zoneColor,
+    customColor,
+    showHeart: typeof s.showHeart === "boolean" ? s.showHeart : currentStyle.showHeart,
+    showEcg: typeof s.showEcg === "boolean" ? s.showEcg : currentStyle.showEcg,
+    showUnit: typeof s.showUnit === "boolean" ? s.showUnit : currentStyle.showUnit,
+    showMeta: typeof s.showMeta === "boolean" ? s.showMeta : currentStyle.showMeta
+  };
+}
+
+function broadcastSnapshot() {
+  const json = JSON.stringify(current);
+  const frame = encodeWsText(json);
+  for (const sock of wsViewers) {
+    if (!sock.destroyed) sock.write(frame);
+    else wsViewers.delete(sock);
+  }
+  const sseFrame = `data: ${json}\n\n`;
+  for (const res of sseClients) {
+    if (!res.destroyed && !res.writableEnded) res.write(sseFrame);
+    else sseClients.delete(res);
+  }
+  for (const resolve of waitResolvers) {
+    waitResolvers.delete(resolve);
+    resolve(current);
+  }
+}
+
+function broadcastStyle(excludeSocket = null) {
+  const frame = encodeWsText(JSON.stringify({ type: "style", style: currentStyle }));
+  for (const sock of wsViewers) {
+    if (sock === excludeSocket) continue;
+    if (!sock.destroyed) sock.write(frame);
+    else wsViewers.delete(sock);
+  }
+  for (const sock of wsPhoneRelays) {
+    if (sock === excludeSocket) continue;
+    if (!sock.destroyed) sock.write(frame);
+    else wsPhoneRelays.delete(sock);
+  }
+}
+
+function applyIncomingSnapshot(data) {
+  if (!data || typeof data !== "object") return;
+  const bpm = typeof data.bpm === "number" ? data.bpm : (typeof data.heart_rate === "number" ? data.heart_rate : 0);
+  current = {
+    ...current,
+    ...data,
+    bpm,
+    heart_rate: bpm,
+    seq: current.seq + 1,
+    ts: Date.now()
+  };
+  broadcastSnapshot();
+}
+
+let mockTimer = null;
+let mockTick = 0;
+function setMockEnabled(enabled, fixedBpm = null) {
+  if (mockTimer) {
+    clearInterval(mockTimer);
+    mockTimer = null;
+  }
+  if (!enabled) {
+    if (current.mock) {
+      current = {
+        ...current,
+        bpm: 0,
+        heart_rate: 0,
+        connected: false,
+        stale: true,
+        mock: false,
+        device: "等待手机反向推流...",
+        seq: current.seq + 1,
+        ts: Date.now()
+      };
+      broadcastSnapshot();
+    }
+    return;
+  }
+  const emit = () => {
+    const bpm = fixedBpm ?? Math.round(92 + 24 * Math.sin(mockTick * 0.25) + 10 * Math.cos(mockTick * 0.09));
+    mockTick++;
+    applyIncomingSnapshot({
+      bpm,
+      sensor_contact: true,
+      connected: true,
+      stale: false,
+      mock: true,
+      ble_state: "CONNECTED",
+      device: "本地演示模式",
+      rr_ms: [Math.round(60000 / Math.max(40, bpm))]
+    });
+  };
+  emit();
+  mockTimer = setInterval(emit, 1000);
+}
+
+if (DEMO_ON_START) {
+  setMockEnabled(true);
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    let total = 0;
+    req.on("data", (c) => {
+      total += c.length;
+      if (total <= 65536) chunks.push(c);
+    });
+    req.on("end", () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"));
+      } catch {
+        resolve(null);
+      }
+    });
+    req.on("error", () => resolve(null));
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host || "127.0.0.1"}`);
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+
+  if (req.method === "OPTIONS") {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
+  if (url.pathname === "/" || url.pathname === "/obs" || url.pathname === "/index.html") {
+    let html = fs.readFileSync(HTML_PATH, "utf8");
+    const host = req.headers.host || `127.0.0.1:${PORT}`;
+    const cfg = `<script>window.__PULSE_CONFIG__={host:"${host}",wsUrl:"ws://${host}/ws",sseUrl:"/events",pollUrl:"/heartrate",jsonpUrl:"/heartrate.js"};</script>`;
+    html = html.replace("<!--PULSE_CONFIG-->", cfg);
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache, no-store, must-revalidate" });
+    res.end(html);
+    return;
+  }
+
+  if (url.pathname === "/heartrate" || url.pathname === "/api/hr") {
+    const wait = url.searchParams.get("wait");
+    if (wait === "1" || wait === "true") {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        waitResolvers.delete(onUpdate);
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify(current));
+      }, 20000);
+      const onUpdate = (snap) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify(snap));
+      };
+      waitResolvers.add(onUpdate);
+      req.on("close", () => {
+        settled = true;
+        clearTimeout(timer);
+        waitResolvers.delete(onUpdate);
+      });
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify(current));
+    return;
+  }
+
+  if (url.pathname === "/json") {
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ bpm: current.bpm, measured_at: new Date(current.ts).toISOString() }));
+    return;
+  }
+
+  if (url.pathname === "/heartrate.js") {
+    const rawCb = url.searchParams.get("callback") || "";
+    const cb = /^[A-Za-z0-9_.]{1,64}$/.test(rawCb) ? rawCb : "__pulseJsonp";
+    res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+    res.end(`window["${cb}"]&&window["${cb}"](${JSON.stringify(current)});`);
+    return;
+  }
+
+  if (url.pathname === "/events") {
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-store",
+      Connection: "keep-alive"
+    });
+    res.write(`data: ${JSON.stringify(current)}\n\n`);
+    sseClients.add(res);
+    const keepalive = setInterval(() => {
+      if (!res.destroyed && !res.writableEnded) res.write(": keepalive\n\n");
+    }, 8000);
+    req.on("close", () => {
+      clearInterval(keepalive);
+      sseClients.delete(res);
+    });
+    return;
+  }
+
+  if (url.pathname === "/api/push" && req.method === "POST") {
+    const body = await readJsonBody(req);
+    if (!body) {
+      res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: false, error: "Invalid JSON" }));
+      return;
+    }
+    setMockEnabled(false);
+    applyIncomingSnapshot(body.type === "snapshot" && body.data ? body.data : body);
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ ok: true, seq: current.seq, style: currentStyle }));
+    return;
+  }
+
+  if (url.pathname === "/api/style") {
+    if (req.method === "POST") {
+      const body = await readJsonBody(req);
+      const next = sanitizeStyle(body);
+      if (next) {
+        currentStyle = next;
+        broadcastStyle();
+      }
+    }
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify(currentStyle));
+    return;
+  }
+
+  if (url.pathname === "/api/mock") {
+    const enable = url.searchParams.get("enable");
+    const bpm = url.searchParams.get("bpm") ? Number(url.searchParams.get("bpm")) : null;
+    if (enable === "1" || enable === "true") setMockEnabled(true, Number.isFinite(bpm) ? bpm : null);
+    else if (enable === "0" || enable === "false") setMockEnabled(false);
+    else if (Number.isFinite(bpm)) setMockEnabled(true, bpm);
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify(current));
+    return;
+  }
+
+  if (url.pathname === "/api/health") {
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({
+      ok: true,
+      viewers: wsViewers.size + sseClients.size,
+      phoneRelays: wsPhoneRelays.size,
+      bpm: current.bpm,
+      connected: current.connected,
+      mock: current.mock
+    }));
+    return;
+  }
+
+  if (url.pathname === "/app-debug.apk" || url.pathname === "/download" || url.pathname === "/release.apk") {
+    const useRelease = fs.existsSync(RELEASE_APK_PATH) && url.pathname !== "/app-debug.apk";
+    const filePath = useRelease ? RELEASE_APK_PATH : (fs.existsSync(RELEASE_APK_PATH) ? RELEASE_APK_PATH : DEBUG_APK_PATH);
+    if (!fs.existsSync(filePath)) {
+      res.writeHead(404);
+      res.end("APK not built");
+      return;
+    }
+    const stat = fs.statSync(filePath);
+    const fname = path.basename(filePath).includes("release") ? "MiBandPulse-v1.1.0-release.apk" : "MiBandPulse-v1.1.0-debug.apk";
+    res.writeHead(200, {
+      "Content-Type": "application/vnd.android.package-archive",
+      "Content-Length": stat.size,
+      "Content-Disposition": `attachment; filename="${fname}"`,
+      "Cache-Control": "no-store"
+    });
+    fs.createReadStream(filePath).pipe(res);
+    return;
+  }
+
+  res.writeHead(404);
+  res.end("Not Found");
+});
+
+server.on("upgrade", (req, socket) => {
+  const key = req.headers["sec-websocket-key"];
+  if (!key) {
+    socket.destroy();
+    return;
+  }
+  const url = new URL(req.url, `http://${req.headers.host || "127.0.0.1"}`);
+  const accept = crypto
+    .createHash("sha1")
+    .update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+    .digest("base64");
+  socket.write(
+    "HTTP/1.1 101 Switching Protocols\r\n" +
+      "Upgrade: websocket\r\n" +
+      "Connection: Upgrade\r\n" +
+      `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
+  );
+
+  if (url.pathname === "/ws-relay") {
+    wsPhoneRelays.add(socket);
+    socket.write(encodeWsText(JSON.stringify({ type: "style", style: currentStyle })));
+    const reader = createWsReader(
+      (text) => {
+        try {
+          const msg = JSON.parse(text);
+          if (msg.type === "style" && msg.style) {
+            const next = sanitizeStyle(msg.style);
+            if (next) {
+              currentStyle = next;
+              broadcastStyle(socket);
+            }
+          } else if (msg.type === "snapshot" && msg.data) {
+            setMockEnabled(false);
+            applyIncomingSnapshot(msg.data);
+          } else if (typeof msg.bpm === "number" || typeof msg.heart_rate === "number") {
+            setMockEnabled(false);
+            applyIncomingSnapshot(msg);
+          }
+        } catch {}
+      },
+      () => wsPhoneRelays.delete(socket)
+    );
+    socket.on("data", (chunk) => reader.push(chunk, socket));
+    socket.on("close", () => wsPhoneRelays.delete(socket));
+    socket.on("error", () => wsPhoneRelays.delete(socket));
+    return;
+  }
+
+  wsViewers.add(socket);
+  socket.write(encodeWsText(JSON.stringify(current)));
+  socket.write(encodeWsText(JSON.stringify({ type: "style", style: currentStyle })));
+  const reader = createWsReader(
+    (text) => {
+      try {
+        const msg = JSON.parse(text);
+        if (msg.type === "style" && msg.style) {
+          const next = sanitizeStyle(msg.style);
+          if (next) {
+            currentStyle = next;
+            broadcastStyle(socket);
+          }
+        } else if (msg.type === "command") {
+          const frame = encodeWsText(JSON.stringify(msg));
+          for (const p of wsPhoneRelays) {
+            if (!p.destroyed) p.write(frame);
+          }
+        }
+      } catch {}
+    },
+    () => wsViewers.delete(socket)
+  );
+  socket.on("data", (chunk) => reader.push(chunk, socket));
+  socket.on("close", () => wsViewers.delete(socket));
+  socket.on("error", () => wsViewers.delete(socket));
+});
+
+function listLanIps() {
+  const out = [];
+  const nets = os.networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    for (const info of nets[name] || []) {
+      if (info.family === "IPv4" && !info.internal) {
+        out.push(`${name}: ${info.address}`);
+      }
+    }
+  }
+  return out;
+}
+
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`OBS Overlay & Bidirectional PC Relay Server running on port ${PORT}`);
+  console.log(`OBS Browser Source: http://127.0.0.1:${PORT}/?obs=1`);
+  console.log(`Local LAN IPs (enter in Phone App): ${listLanIps().join(" | ") || "127.0.0.1"}`);
+});
