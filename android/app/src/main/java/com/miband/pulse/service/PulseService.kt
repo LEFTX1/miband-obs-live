@@ -8,9 +8,11 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.miband.pulse.R
 import com.miband.pulse.ble.BleHeartRateManager
@@ -31,8 +33,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Foreground service hosting the BLE GATT manager, LAN HTTP/WS/SSE relay server,
- * and bidirectional outbound PC relay client so OBS streaming stays alive even when screen locks
- * or phone VPN blocks inbound LAN ports.
+ * and lossless outbound PC relay client with WakeLock + WifiLock for zero-drop screen-off streaming.
  */
 class PulseService : Service() {
 
@@ -71,6 +72,8 @@ class PulseService : Service() {
     val overlayStyle: StateFlow<OverlayStyle> = _overlayStyle.asStateFlow()
 
     private var cachedOverlayHtml: String = ""
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -86,6 +89,7 @@ class PulseService : Service() {
         relayServer = LanRelayServer(
             snapshotFlow = bleManager.snapshot,
             overlayHtmlProvider = { cachedOverlayHtml },
+            snapshotEvents = bleManager.snapshotEvents,
             styleFlow = overlayStyle,
             onStyleUpdate = { style -> updateOverlayStyle(style, fromRemote = true) },
             onMockCommand = { enable, bpm -> handleMockCommand(enable, bpm) },
@@ -94,6 +98,7 @@ class PulseService : Service() {
         pcRelayClient = PcRelayClient(
             context = applicationContext,
             snapshotFlow = bleManager.snapshot,
+            snapshotEvents = bleManager.snapshotEvents,
             styleFlow = overlayStyle,
             onRemoteStyle = { style -> updateOverlayStyle(style, fromRemote = true) },
             onMockCommand = { enable, bpm -> handleMockCommand(enable, bpm) },
@@ -110,6 +115,7 @@ class PulseService : Service() {
             ensureForeground()
             bleManager.autoConnectIfReady()
         }
+        pcRelayClient.autoDiscoverIfUnconfigured()
 
         scope.launch {
             combine(bleManager.snapshot, relayServer.viewerCount, relayServer.boundPort) { snap, viewers, boundPort ->
@@ -163,6 +169,7 @@ class PulseService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             isForeground = false
+            releaseLocks()
             bleManager.disconnect()
             pcRelayClient.stop()
             relayServer.stop()
@@ -178,6 +185,7 @@ class PulseService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        releaseLocks()
         pcRelayClient.destroy()
         relayServer.stop()
         bleManager.destroy()
@@ -204,10 +212,47 @@ class PulseService : Service() {
                 startForeground(NOTIFICATION_ID, notification)
             }
             isForeground = true
+            acquireLocks()
         } catch (se: SecurityException) {
             isForeground = false
             bleManager.log("Service", "等待授予蓝牙权限后启动前台保活: ${se.message}", isError = true)
         }
+    }
+
+    private fun acquireLocks() {
+        runCatching {
+            if (wakeLock == null) {
+                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MiBandPulse::BleRelayLock").apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (wakeLock?.isHeld == false) {
+                wakeLock?.acquire(12 * 60 * 60 * 1000L)
+            }
+        }
+        runCatching {
+            if (wifiLock == null) {
+                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    @Suppress("DEPRECATION")
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                wifiLock = wm.createWifiLock(mode, "MiBandPulse::WifiLowLatency").apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (wifiLock?.isHeld == false) {
+                wifiLock?.acquire()
+            }
+        }
+    }
+
+    private fun releaseLocks() {
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        runCatching { if (wifiLock?.isHeld == true) wifiLock?.release() }
     }
 
     private fun loadOverlayHtml(): String {

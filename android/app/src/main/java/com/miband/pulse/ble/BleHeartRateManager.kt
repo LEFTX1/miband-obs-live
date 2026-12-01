@@ -33,8 +33,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -80,6 +84,14 @@ class BleHeartRateManager(private val context: Context) {
         PulseSnapshot(bleState = if (isBluetoothEnabled()) BleConnectionState.IDLE else BleConnectionState.BLUETOOTH_OFF)
     )
     val snapshot: StateFlow<PulseSnapshot> = _snapshot.asStateFlow()
+
+    // Lossless buffered stream so rapid BLE packets are never conflated by StateFlow
+    private val _snapshotEvents = MutableSharedFlow<PulseSnapshot>(
+        replay = 0,
+        extraBufferCapacity = 256,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    val snapshotEvents: SharedFlow<PulseSnapshot> = _snapshotEvents.asSharedFlow()
 
     private val _scannedDevices = MutableStateFlow<List<ScannedBleDevice>>(emptyList())
     val scannedDevices: StateFlow<List<ScannedBleDevice>> = _scannedDevices.asStateFlow()
@@ -472,7 +484,7 @@ class BleHeartRateManager(private val context: Context) {
                 }
                 if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                     log("BLE", "GATT 已连接，刷新服务缓存并发现心率服务 (0x180D)...")
-                    runCatching { gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED) }
+                    runCatching { gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) }
                     refreshGattCache(gatt)
                     serviceRetryJob?.cancel()
                     serviceRetryJob = scope.launch {
@@ -853,6 +865,7 @@ class BleHeartRateManager(private val context: Context) {
             timestampMs = System.currentTimeMillis()
         )
         _snapshot.value = next
+        _snapshotEvents.tryEmit(next)
     }
 
     fun log(tag: String, message: String, isError: Boolean = false) {

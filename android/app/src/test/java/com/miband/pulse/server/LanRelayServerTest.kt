@@ -2,7 +2,10 @@ package com.miband.pulse.server
 
 import com.miband.pulse.model.BleConnectionState
 import com.miband.pulse.model.OverlayStyle
+import com.miband.pulse.model.PulseJson
 import com.miband.pulse.model.PulseSnapshot
+import com.miband.pulse.model.num
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -25,6 +28,7 @@ import java.util.concurrent.TimeUnit
 class LanRelayServerTest {
 
     private lateinit var snapshotFlow: MutableStateFlow<PulseSnapshot>
+    private lateinit var snapshotEvents: MutableSharedFlow<PulseSnapshot>
     private lateinit var styleFlow: MutableStateFlow<OverlayStyle>
     private lateinit var server: LanRelayServer
     private var port: Int = 0
@@ -42,6 +46,7 @@ class LanRelayServerTest {
     fun setUp() {
         mockCommandReceived = null
         styleFlow = MutableStateFlow(OverlayStyle())
+        snapshotEvents = MutableSharedFlow(extraBufferCapacity = 64)
         snapshotFlow = MutableStateFlow(
             PulseSnapshot(
                 bpm = 82,
@@ -59,6 +64,7 @@ class LanRelayServerTest {
         )
         server = LanRelayServer(
             snapshotFlow = snapshotFlow,
+            snapshotEvents = snapshotEvents,
             overlayHtmlProvider = { templateHtml },
             styleFlow = styleFlow,
             onStyleUpdate = { styleFlow.value = it },
@@ -281,6 +287,66 @@ class LanRelayServerTest {
         assertTrue(postBody.contains("\"theme\":\"ecg\""))
         assertEquals("ecg", styleFlow.value.theme)
         assertEquals(80, styleFlow.value.fontSize)
+    }
+
+    @Test
+    fun `lossless shared event stream delivers rapid burst frames without dropping any seq`() {
+        Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 5_000
+            val input = socket.getInputStream()
+            val out = socket.getOutputStream()
+
+            val clientKey = "dGhlIHNhbXBsZSBub25jZQ=="
+            val request = "GET /ws HTTP/1.1\r\n" +
+                "Host: 127.0.0.1:$port\r\n" +
+                "Upgrade: websocket\r\n" +
+                "Connection: Upgrade\r\n" +
+                "Sec-WebSocket-Key: $clientKey\r\n" +
+                "Sec-WebSocket-Version: 13\r\n\r\n"
+            out.write(request.toByteArray(StandardCharsets.US_ASCII))
+            out.flush()
+
+            val headerText = readHttpHeaderBlock(input)
+            assertTrue(headerText.startsWith("HTTP/1.1 101"))
+
+            // Consume initial snapshot (seq=1) and initial style frame
+            val initialFrame = WebSocketFrameCodec.readFrame(input)
+            assertTrue(initialFrame.text().contains("\"seq\":1"))
+            WebSocketFrameCodec.readFrame(input)
+
+            waitUntil(2_000) { server.viewerCount.value == 1 && snapshotEvents.subscriptionCount.value >= 1 }
+            assertEquals(1, snapshotEvents.subscriptionCount.value)
+
+            // Emit rapid burst seq=2..15 with zero delay to simulate dense BLE notifications
+            for (seq in 2..15) {
+                val snap = snapshotFlow.value.copy(bpm = 70 + seq, seq = seq.toLong())
+                snapshotFlow.value = snap
+                assertTrue("SharedFlow buffer should accept seq=$seq", snapshotEvents.tryEmit(snap))
+            }
+
+            val receivedSeqs = mutableListOf<Long>()
+            repeat(14) {
+                val frame = WebSocketFrameCodec.readFrame(input)
+                assertEquals(WebSocketFrameCodec.OPCODE_TEXT, frame.opcode)
+                val obj = PulseJson.parseObject(frame.text())
+                if (obj != null && obj.containsKey("seq")) {
+                    receivedSeqs.add(obj.num("seq", -1L))
+                }
+            }
+            assertEquals((2L..15L).toList(), receivedSeqs)
+
+            // Long-poll after=1 should return immediately when seq > 1
+            val startMs = System.currentTimeMillis()
+            val afterBody = httpGet("/heartrate?wait=1&after=1", readTimeoutMs = 1_500)
+            val elapsedMs = System.currentTimeMillis() - startMs
+            assertTrue("Expected immediate long-poll return, took ${elapsedMs}ms", elapsedMs < 1_000)
+            val afterObj = PulseJson.parseObject(afterBody)
+            assertEquals(15L, afterObj?.num("seq", -1L))
+
+            out.write(maskedClientFrame(WebSocketFrameCodec.OPCODE_CLOSE, ByteArray(0)))
+            out.flush()
+            WebSocketFrameCodec.readFrame(input)
+        }
     }
 
     private fun httpGet(path: String, readTimeoutMs: Int = 3_000): String {

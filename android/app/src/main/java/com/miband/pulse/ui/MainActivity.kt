@@ -359,6 +359,7 @@ private fun PulseScreen(
     val pcEnabled by service.pcRelayClient.enabled.collectAsState()
     val pcStatus by service.pcRelayClient.status.collectAsState()
     val pcError by service.pcRelayClient.lastError.collectAsState()
+    val pcDiscovering by service.pcRelayClient.isDiscovering.collectAsState()
 
     var manualIpRefresh by remember { mutableIntStateOf(0) }
     val lanIps = remember(serverRunning, boundPort, resumeTick, manualIpRefresh) {
@@ -440,9 +441,13 @@ private fun PulseScreen(
                     enabled = pcEnabled,
                     status = pcStatus,
                     lastError = pcError,
+                    isDiscovering = pcDiscovering,
                     suggestedPrefix = primaryIp.substringBeforeLast('.', "192.168.1"),
                     onSaveAndToggle = { target, enable ->
                         service.pcRelayClient.configure(target, enable)
+                    },
+                    onAutoDiscover = {
+                        service.pcRelayClient.discoverAndConnect(autoConnect = true)
                     }
                 )
             }
@@ -1256,8 +1261,10 @@ private fun PcReversePushCard(
     enabled: Boolean,
     status: PcRelayStatus,
     lastError: String?,
+    isDiscovering: Boolean,
     suggestedPrefix: String,
-    onSaveAndToggle: (String, Boolean) -> Unit
+    onSaveAndToggle: (String, Boolean) -> Unit,
+    onAutoDiscover: () -> Unit
 ) {
     var inputText by remember(target) { mutableStateOf(target) }
     val statusColor = when (status) {
@@ -1358,14 +1365,32 @@ private fun PcReversePushCard(
                 ) {
                     Text("直连", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF04121F), maxLines = 1, softWrap = false)
                 }
+
+                OutlinedButton(
+                    onClick = onAutoDiscover,
+                    enabled = !isDiscovering,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    border = BorderStroke(1.dp, PulsePalette.Cyan.copy(alpha = 0.45f))
+                ) {
+                    if (isDiscovering) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = PulsePalette.Cyan
+                        )
+                    } else {
+                        Text("自动搜寻", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = PulsePalette.Cyan, maxLines = 1, softWrap = false)
+                    }
+                }
             }
 
-            if (!lastError.isNullOrBlank() && enabled) {
+            if (!lastError.isNullOrBlank() && (enabled || isDiscovering || lastError.contains("Clash") || lastError.contains("3030"))) {
                 Text(
                     "提示: $lastError",
                     fontSize = 11.sp,
                     color = Color(0xFFFDA4AF),
-                    maxLines = 2
+                    maxLines = 3
                 )
             }
         }

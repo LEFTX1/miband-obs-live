@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
+import dgram from "node:dgram";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -70,12 +71,15 @@ function encodeWsText(text) {
 
 function createWsReader(onMessage, onClose) {
   let buf = Buffer.alloc(0);
+  let fragChunks = [];
+  let fragOpcode = 0;
   return {
     push(chunk, sock) {
       buf = Buffer.concat([buf, chunk]);
       while (buf.length >= 2) {
         const b0 = buf[0];
         const b1 = buf[1];
+        const fin = (b0 & 0x80) !== 0;
         const opcode = b0 & 0x0f;
         const masked = (b1 & 0x80) !== 0;
         let len = b1 & 0x7f;
@@ -113,8 +117,26 @@ function createWsReader(onMessage, onClose) {
           try { sock.write(encodeWsFrame(0xa, payload)); } catch {}
           continue;
         }
-        if (opcode === 0x1 || opcode === 0x0) {
-          onMessage(payload.toString("utf8"));
+        if (opcode === 0xa) {
+          continue;
+        }
+        if (opcode === 0x1 || opcode === 0x2) {
+          if (fin) {
+            fragChunks = [];
+            fragOpcode = 0;
+            onMessage(payload.toString("utf8"));
+          } else {
+            fragOpcode = opcode;
+            fragChunks = [payload];
+          }
+        } else if (opcode === 0x0 && fragOpcode !== 0) {
+          fragChunks.push(payload);
+          if (fin) {
+            const full = Buffer.concat(fragChunks);
+            fragChunks = [];
+            fragOpcode = 0;
+            onMessage(full.toString("utf8"));
+          }
         }
       }
     }
@@ -155,8 +177,7 @@ function broadcastSnapshot() {
     if (!res.destroyed && !res.writableEnded) res.write(sseFrame);
     else sseClients.delete(res);
   }
-  for (const resolve of waitResolvers) {
-    waitResolvers.delete(resolve);
+  for (const resolve of [...waitResolvers]) {
     resolve(current);
   }
 }
@@ -278,19 +299,29 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === "/heartrate" || url.pathname === "/api/hr") {
     const wait = url.searchParams.get("wait");
+    const afterRaw = url.searchParams.get("after");
+    const afterSeq = afterRaw !== null ? Number(afterRaw) : NaN;
     if (wait === "1" || wait === "true") {
+      if (Number.isFinite(afterSeq) && afterSeq >= 0 && current.seq > afterSeq) {
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify(current));
+        return;
+      }
       let settled = false;
+      let onUpdate = null;
       const timer = setTimeout(() => {
         if (settled) return;
         settled = true;
-        waitResolvers.delete(onUpdate);
+        if (onUpdate) waitResolvers.delete(onUpdate);
         res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
         res.end(JSON.stringify(current));
       }, 20000);
-      const onUpdate = (snap) => {
+      onUpdate = (snap) => {
         if (settled) return;
+        if (Number.isFinite(afterSeq) && afterSeq >= 0 && snap.seq <= afterSeq) return;
         settled = true;
         clearTimeout(timer);
+        waitResolvers.delete(onUpdate);
         res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
         res.end(JSON.stringify(snap));
       };
@@ -346,8 +377,10 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: false, error: "Invalid JSON" }));
       return;
     }
+    const snap = body.type === "snapshot" && body.data ? body.data : body;
+    console.log(`[HTTP PUSH] from ${req.socket.remoteAddress} bpm=${snap.bpm}`);
     setMockEnabled(false);
-    applyIncomingSnapshot(body.type === "snapshot" && body.data ? body.data : body);
+    applyIncomingSnapshot(snap);
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ ok: true, seq: current.seq, style: currentStyle }));
     return;
@@ -399,8 +432,9 @@ const server = http.createServer(async (req, res) => {
       res.end("APK not built");
       return;
     }
+    console.log(`[APK DOWNLOAD] ${req.socket.remoteAddress} -> ${path.basename(filePath)}`);
     const stat = fs.statSync(filePath);
-    const fname = path.basename(filePath).includes("release") ? "MiBandPulse-v1.1.0-release.apk" : "MiBandPulse-v1.1.0-debug.apk";
+    const fname = path.basename(filePath).includes("release") ? "MiBandPulse-v1.2.0-release.apk" : "MiBandPulse-v1.2.0-debug.apk";
     res.writeHead(200, {
       "Content-Type": "application/vnd.android.package-archive",
       "Content-Length": stat.size,
@@ -432,9 +466,12 @@ server.on("upgrade", (req, socket) => {
       "Connection: Upgrade\r\n" +
       `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
   );
+  socket.setNoDelay(true);
+  socket.setKeepAlive(true, 5000);
 
   if (url.pathname === "/ws-relay") {
     wsPhoneRelays.add(socket);
+    console.log(`[WS-RELAY CONNECTED] phone=${socket.remoteAddress} total=${wsPhoneRelays.size}`);
     socket.write(encodeWsText(JSON.stringify({ type: "style", style: currentStyle })));
     const reader = createWsReader(
       (text) => {
@@ -455,7 +492,10 @@ server.on("upgrade", (req, socket) => {
           }
         } catch {}
       },
-      () => wsPhoneRelays.delete(socket)
+      () => {
+        wsPhoneRelays.delete(socket);
+        console.log(`[WS-RELAY CLOSED] phone=${socket.remoteAddress} total=${wsPhoneRelays.size}`);
+      }
     );
     socket.on("data", (chunk) => reader.push(chunk, socket));
     socket.on("close", () => wsPhoneRelays.delete(socket));
@@ -491,18 +531,59 @@ server.on("upgrade", (req, socket) => {
   socket.on("error", () => wsViewers.delete(socket));
 });
 
+const IGNORED_IFACE_PATTERN = /(loopback|mihomo|clash|meta|wintun|wireguard|\btun\b|\btap\b|\bwg\d*\b|radmin|zerotier|tailscale|vethernet|hyper-v|wsl|vmware|vbox|virtualbox|bluetooth)/i;
+
+function isVirtualOrProxyIp(ip) {
+  if (!ip) return true;
+  if (ip.startsWith("127.") || ip.startsWith("169.254.")) return true;
+  // Clash / Mihomo fake-ip (198.18.0.0/15) & Radmin VPN (26.0.0.0/8)
+  if (ip.startsWith("198.18.") || ip.startsWith("198.19.") || ip.startsWith("26.")) return true;
+  if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip)) return true;
+  return false;
+}
+
+function listPhysicalLanIps() {
+  const ips = [];
+  const nets = os.networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    if (IGNORED_IFACE_PATTERN.test(name)) continue;
+    for (const info of nets[name] || []) {
+      if (info.family === "IPv4" && !info.internal && !isVirtualOrProxyIp(info.address)) {
+        ips.push(info.address);
+      }
+    }
+  }
+  return ips;
+}
+
 function listLanIps() {
   const out = [];
   const nets = os.networkInterfaces();
   for (const name of Object.keys(nets)) {
+    if (IGNORED_IFACE_PATTERN.test(name)) continue;
     for (const info of nets[name] || []) {
-      if (info.family === "IPv4" && !info.internal) {
+      if (info.family === "IPv4" && !info.internal && !isVirtualOrProxyIp(info.address)) {
         out.push(`${name}: ${info.address}`);
       }
     }
   }
   return out;
 }
+
+const DISCOVERY_PORT = Number(process.env.DISCOVERY_PORT || 3031);
+const udpServer = dgram.createSocket({ type: "udp4", reuseAddr: true });
+udpServer.on("message", (msg, rinfo) => {
+  if (msg.toString("utf8").trim() === "MIBAND_DISCOVER") {
+    const payload = Buffer.from(JSON.stringify({ ok: true, port: PORT, ips: listPhysicalLanIps() }), "utf8");
+    udpServer.send(payload, rinfo.port, rinfo.address, () => {});
+  }
+});
+udpServer.on("error", (err) => {
+  console.warn(`[UDP DISCOVERY WARN] port=${DISCOVERY_PORT} ${err.message}`);
+});
+udpServer.bind(DISCOVERY_PORT, "0.0.0.0", () => {
+  console.log(`UDP Auto-Discovery listening on 0.0.0.0:${DISCOVERY_PORT} (for zero-config phone search)`);
+});
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`OBS Overlay & Bidirectional PC Relay Server running on port ${PORT}`);

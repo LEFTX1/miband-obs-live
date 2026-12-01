@@ -532,6 +532,7 @@
     connected: false,
     sensorContact: null,
     device: '',
+    lastSeq: 0,
     lastUpdateMs: 0,
     phase: 0
   };
@@ -596,6 +597,9 @@
 
   function applySnapshot(data) {
     if (!data || typeof data !== 'object') return;
+    if (typeof data.seq === 'number') {
+      state.lastSeq = data.seq;
+    }
     var rawBpm = typeof data.bpm === 'number' ? data.bpm : (typeof data.heart_rate === 'number' ? data.heart_rate : 0);
     var isStale = data.stale === true || rawBpm <= 0;
     state.bpm = rawBpm;
@@ -775,6 +779,7 @@
   var activeEs = null;
   var demoTimer = null;
   var reconnectTimer = null;
+  var upgradeTimer = null;
   var transportGen = 0;
 
   function resolveEndpoints() {
@@ -824,6 +829,7 @@
     if (activeEs) { try { activeEs.close(); } catch (e) {} activeEs = null; }
     clearInterval(demoTimer); demoTimer = null;
     clearTimeout(reconnectTimer); reconnectTimer = null;
+    clearInterval(upgradeTimer); upgradeTimer = null;
   }
 
   function startDemo() {
@@ -906,7 +912,7 @@
 
     function poll() {
       if (gen !== transportGen) return;
-      fetch(ep.pollUrl + '?wait=1&_=' + Date.now(), { cache: 'no-store' })
+      fetch(ep.pollUrl + '?wait=1&after=' + state.lastSeq + '&_=' + Date.now(), { cache: 'no-store' })
         .then(function (r) {
           if (!r.ok) throw new Error('HTTP ' + r.status);
           return r.json();
@@ -918,6 +924,7 @@
           poll();
         })
         .catch(function () {
+          state.lastSeq = 0;
           fetchFails++;
           if (fetchFails >= 2) {
             startJsonpFallback(ep, gen);
@@ -951,6 +958,22 @@
       document.head.appendChild(s);
     }
     loadScript();
+
+    upgradeTimer = setInterval(function () {
+      if (gen !== transportGen) return;
+      try {
+        var probe = new WebSocket(ep.wsUrl);
+        probe.onopen = function () {
+          if (gen !== transportGen) { try { probe.close(); } catch (e) {} return; }
+          try { probe.close(); } catch (e) {}
+          stopTransports();
+          connectWebSocket(ep, transportGen, 0);
+        };
+        probe.onerror = function () {
+          try { probe.close(); } catch (e) {}
+        };
+      } catch (e) {}
+    }, 15000);
   }
 
   // Interactive Customizer Panel wiring

@@ -12,10 +12,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -39,6 +41,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class LanRelayServer(
     private val snapshotFlow: StateFlow<PulseSnapshot>,
     private val overlayHtmlProvider: () -> String,
+    private val snapshotEvents: Flow<PulseSnapshot>? = null,
     private val styleFlow: StateFlow<OverlayStyle> = MutableStateFlow(OverlayStyle()),
     private val onStyleUpdate: ((OverlayStyle) -> Unit)? = null,
     private val onMockCommand: ((Boolean?, Int?) -> Unit)? = null,
@@ -108,6 +111,7 @@ class LanRelayServer(
             try {
                 val client = ss.accept()
                 client.tcpNoDelay = true
+                client.keepAlive = true
                 activeSockets.add(client)
                 serverScope.launch {
                     handleClient(client, serverScope)
@@ -156,10 +160,14 @@ class LanRelayServer(
                 "/heartrate", "/api/hr" -> {
                     val waitParam = req.query["wait"]
                     val snapshot = if (waitParam == "1" || waitParam == "true") {
-                        val currentSeq = snapshotFlow.value.seq
-                        withTimeoutOrNull(20_000L) {
-                            snapshotFlow.first { it.seq != currentSeq }
-                        } ?: snapshotFlow.value
+                        val afterSeq = req.query["after"]?.toLongOrNull() ?: snapshotFlow.value.seq
+                        if (snapshotFlow.value.seq > afterSeq) {
+                            snapshotFlow.value
+                        } else {
+                            withTimeoutOrNull(20_000L) {
+                                mergedSnapshotStream().first { it.seq > afterSeq }
+                            } ?: snapshotFlow.value
+                        }
                     } else {
                         snapshotFlow.value
                     }
@@ -278,19 +286,25 @@ class LanRelayServer(
             output.flush()
 
             var lastSentSeq = -1L
+            val stream = mergedSnapshotStream()
             while (serverScope.isActive && !socket.isClosed) {
                 val snap = snapshotFlow.value
-                if (snap.seq != lastSentSeq) {
+                if (snap.seq > lastSentSeq) {
                     lastSentSeq = snap.seq
                     val frame = "data: ${snap.toJson()}\n\n"
                     output.write(frame.toByteArray(StandardCharsets.UTF_8))
                     output.flush()
                 }
-                val changed = withTimeoutOrNull(8_000L) {
-                    snapshotFlow.first { it.seq != lastSentSeq }
+                val nextSnap = withTimeoutOrNull(8_000L) {
+                    stream.first { it.seq > lastSentSeq }
                 }
-                if (changed == null) {
+                if (nextSnap == null) {
                     output.write(": keepalive\n\n".toByteArray(StandardCharsets.US_ASCII))
+                    output.flush()
+                } else {
+                    lastSentSeq = nextSnap.seq
+                    val frame = "data: ${nextSnap.toJson()}\n\n"
+                    output.write(frame.toByteArray(StandardCharsets.UTF_8))
                     output.flush()
                 }
             }
@@ -345,8 +359,8 @@ class LanRelayServer(
 
             pushJob = serverScope.launch {
                 var lastSeq = initial.seq
-                snapshotFlow.collect { snap ->
-                    if (snap.seq != lastSeq) {
+                mergedSnapshotStream().collect { snap ->
+                    if (snap.seq > lastSeq) {
                         lastSeq = snap.seq
                         runCatching { sendFrame(WebSocketFrameCodec.encodeText(snap.toJson())) }
                             .onFailure { runCatching { socket.close() } }
@@ -418,6 +432,9 @@ class LanRelayServer(
             }
         }
     }
+
+    private fun mergedSnapshotStream(): Flow<PulseSnapshot> =
+        if (snapshotEvents != null) merge(snapshotEvents, snapshotFlow) else snapshotFlow
 
     private fun updateViewerCount() {
         _viewerCount.value = (activeWsCount.get() + activeSseCount.get()).coerceAtLeast(0)
