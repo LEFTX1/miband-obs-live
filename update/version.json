@@ -1,12 +1,17 @@
 {
-  "versionCode": 3,
-  "versionName": "1.2.0",
+  "versionCode": 4,
+  "versionName": "1.2.1",
   "forceUpdate": false,
-  "sha256": "c920a4fe1d2ed1d709c0c7eecc0fa440539e5815e7f80a91074e0865e571006d",
-  "sizeBytes": 8111148,
+  "sha256": "f3916cf5c28d3fb7ed4b1598899e834de614aab6aa895f1a41d1967360920efc",
+  "sizeBytes": 8118460,
   "repoUrl": "https://github.com/LEFTX1/miband-obs-live",
-  "changelog": "1. 全链路零丢帧心率队列：BLE 无合流 SharedFlow + HIGH 连接优先级 + 128帧断线重传环形缓冲 + WS分片重组与HTTP ?after=seq 续传\n2. 全面兼容手机/电脑 Clash 与 VPN 代理：自动过滤 198.18.* / 26.* 虚拟网卡，App 优先绑定物理 Wi-Fi 网卡 (wlan0) 并强制 Proxy.NO_PROXY 直连内网 3030\n3. 新增 UDP 3031 自动搜寻电脑中继与「自动搜寻」一键直连，配合 WakeLock/低延迟 WiFiLock 锁屏后台不断帧",
+  "changelog": "1. 内置「无畏契约 × 暮蝶(Clove)」纯矢量三形态大头萌娃叠加页与三段能量条（去除冗杂文字）\n2. 彻底修复并发合流竞态跳帧：SharedFlow(replay=1) 单流严序直出，实现真·零丢帧传输\n3. 云端更新优先使用国内高稳镜像并自动跳过陈旧 CDN 缓存；放宽局域网 /24 自动搜寻超时适配 Clash 代理环境",
   "releaseHistory": [
+    {
+      "versionCode": 4,
+      "versionName": "1.2.1",
+      "notes": "1. 内置「无畏契约 × 暮蝶(Clove)」纯矢量三形态大头萌娃叠加页与三段能量条（去除冗杂文字）\n2. 彻底修复并发合流竞态跳帧：SharedFlow(replay=1) 单流严序直出，实现真·零丢帧传输\n3. 云端更新优先使用国内高稳镜像并自动跳过陈旧 CDN 缓存；放宽局域网 /24 自动搜寻超时适配 Clash 代理环境"
+    },
     {
       "versionCode": 3,
       "versionName": "1.2.0",
@@ -19,9 +24,9 @@
     }
   ],
   "apkMirrors": [
-    "https://ghfast.top/https://github.com/LEFTX1/miband-obs-live/releases/download/v1.2.0/MiBandPulse-v1.2.0-release.apk",
-    "https://gh-proxy.com/https://github.com/LEFTX1/miband-obs-live/releases/download/v1.2.0/MiBandPulse-v1.2.0-release.apk",
-    "https://github.com/LEFTX1/miband-obs-live/releases/download/v1.2.0/MiBandPulse-v1.2.0-release.apk"
+    "https://gh-proxy.com/https://github.com/LEFTX1/miband-obs-live/releases/download/v1.2.1/MiBandPulse-v1.2.1-release.apk",
+    "https://ghfast.top/https://github.com/LEFTX1/miband-obs-live/releases/download/v1.2.1/MiBandPulse-v1.2.1-release.apk",
+    "https://github.com/LEFTX1/miband-obs-live/releases/download/v1.2.1/MiBandPulse-v1.2.1-release.apk"
   ],
   "fallbackPageUrl": "https://github.com/LEFTX1/miband-obs-live/releases"
 }

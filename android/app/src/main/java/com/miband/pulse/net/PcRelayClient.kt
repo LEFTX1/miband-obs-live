@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
@@ -108,7 +107,7 @@ class PcRelayClient(
 
     private fun startLosslessCollector() {
         collectorJob?.cancel()
-        val stream = if (snapshotEvents != null) merge(snapshotEvents, snapshotFlow) else snapshotFlow
+        val stream = snapshotEvents ?: snapshotFlow
         collectorJob = scope.launch {
             stream.collect { snap ->
                 if (snap.seq <= 0L) return@collect
@@ -448,7 +447,7 @@ class PcRelayClient(
 
         val candidates = (1..254).filter { it != selfLastOctet }
         var matched: String? = null
-        for (chunk in candidates.chunked(48)) {
+        for (chunk in candidates.chunked(32)) {
             if (matched != null || !isActive) break
             val results = chunk.map { last ->
                 async(Dispatchers.IO) {
@@ -498,8 +497,8 @@ class PcRelayClient(
     private fun probeHealthEndpoint(ip: String, port: Int): Boolean {
         return runCatching {
             val conn = openLanHttpConnection(URL("http://$ip:$port/api/health")).apply {
-                connectTimeout = 350
-                readTimeout = 350
+                connectTimeout = 800
+                readTimeout = 800
                 requestMethod = "GET"
             }
             try {

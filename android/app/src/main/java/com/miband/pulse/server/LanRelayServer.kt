@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -434,7 +433,7 @@ class LanRelayServer(
     }
 
     private fun mergedSnapshotStream(): Flow<PulseSnapshot> =
-        if (snapshotEvents != null) merge(snapshotEvents, snapshotFlow) else snapshotFlow
+        snapshotEvents ?: snapshotFlow
 
     private fun updateViewerCount() {
         _viewerCount.value = (activeWsCount.get() + activeSseCount.get()).coerceAtLeast(0)

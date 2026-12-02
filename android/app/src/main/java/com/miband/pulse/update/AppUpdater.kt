@@ -84,10 +84,10 @@ object AppUpdater {
     const val GITHUB_REPO_URL = "https://github.com/$GITHUB_OWNER/$GITHUB_REPO"
 
     val DEFAULT_MANIFEST_URLS = listOf(
-        "https://ghfast.top/https://raw.githubusercontent.com/$GITHUB_OWNER/$GITHUB_REPO/main/update/version.json",
         "https://gh-proxy.com/https://raw.githubusercontent.com/$GITHUB_OWNER/$GITHUB_REPO/main/update/version.json",
-        "https://fastly.jsdelivr.net/gh/$GITHUB_OWNER/$GITHUB_REPO@main/update/version.json",
         "https://cdn.jsdelivr.net/gh/$GITHUB_OWNER/$GITHUB_REPO@main/update/version.json",
+        "https://fastly.jsdelivr.net/gh/$GITHUB_OWNER/$GITHUB_REPO@main/update/version.json",
+        "https://ghfast.top/https://raw.githubusercontent.com/$GITHUB_OWNER/$GITHUB_REPO/main/update/version.json",
         "https://raw.githubusercontent.com/$GITHUB_OWNER/$GITHUB_REPO/main/update/version.json"
     )
 
@@ -108,11 +108,12 @@ object AppUpdater {
     }
 
     fun fetchManifest(manifestUrls: List<String> = DEFAULT_MANIFEST_URLS): Result<UpdateManifest> {
+        var bestManifest: UpdateManifest? = null
         var lastError: Throwable? = null
         for (rawUrl in manifestUrls) {
             if (rawUrl.isBlank() || rawUrl.contains("YOUR_REPO_OWNER")) continue
             val attempt = runCatching {
-                val conn = openConnectionWithRedirects(rawUrl, connectTimeoutMs = 6000, readTimeoutMs = 8000)
+                val conn = openConnectionWithRedirects(rawUrl, connectTimeoutMs = 4500, readTimeoutMs = 6000)
                 try {
                     val code = conn.responseCode
                     if (code !in 200..299) error("HTTP $code")
@@ -122,10 +123,24 @@ object AppUpdater {
                     conn.disconnect()
                 }
             }
-            if (attempt.isSuccess) return attempt
-            lastError = attempt.exceptionOrNull()
+            val parsed = attempt.getOrNull()
+            if (parsed != null) {
+                if (bestManifest == null || parsed.versionCode > bestManifest.versionCode) {
+                    bestManifest = parsed
+                }
+                // Live GitHub / proxy sources reflect the newest release immediately; stop early
+                if (!rawUrl.contains("jsdelivr.net")) {
+                    return Result.success(bestManifest)
+                }
+            } else {
+                lastError = attempt.exceptionOrNull()
+            }
         }
-        return Result.failure(lastError ?: IllegalStateException("未配置或无法访问云端更新清单"))
+        return if (bestManifest != null) {
+            Result.success(bestManifest)
+        } else {
+            Result.failure(lastError ?: IllegalStateException("未配置或无法访问云端更新清单"))
+        }
     }
 
     fun parseManifestJson(text: String): UpdateManifest {

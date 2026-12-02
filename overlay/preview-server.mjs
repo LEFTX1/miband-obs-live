@@ -434,7 +434,7 @@ const server = http.createServer(async (req, res) => {
     }
     console.log(`[APK DOWNLOAD] ${req.socket.remoteAddress} -> ${path.basename(filePath)}`);
     const stat = fs.statSync(filePath);
-    const fname = path.basename(filePath).includes("release") ? "MiBandPulse-v1.2.0-release.apk" : "MiBandPulse-v1.2.0-debug.apk";
+    const fname = path.basename(filePath).includes("release") ? "MiBandPulse-v1.2.1-release.apk" : "MiBandPulse-v1.2.1-debug.apk";
     res.writeHead(200, {
       "Content-Type": "application/vnd.android.package-archive",
       "Content-Length": stat.size,

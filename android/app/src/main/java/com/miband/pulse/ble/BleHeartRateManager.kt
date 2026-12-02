@@ -87,7 +87,7 @@ class BleHeartRateManager(private val context: Context) {
 
     // Lossless buffered stream so rapid BLE packets are never conflated by StateFlow
     private val _snapshotEvents = MutableSharedFlow<PulseSnapshot>(
-        replay = 0,
+        replay = 1,
         extraBufferCapacity = 256,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )

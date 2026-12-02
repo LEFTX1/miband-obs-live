@@ -72,8 +72,8 @@ def main(argv: list[str] | None = None) -> int:
     mirrors: list[str] = [u.strip() for u in args.china_direct_url if u.strip()]
     gh = args.github_url.strip()
     if gh:
-        mirrors.append(f"https://ghfast.top/{gh}")
         mirrors.append(f"https://gh-proxy.com/{gh}")
+        mirrors.append(f"https://ghfast.top/{gh}")
         mirrors.append(gh)
 
     payload = {

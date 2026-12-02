@@ -46,7 +46,7 @@ class LanRelayServerTest {
     fun setUp() {
         mockCommandReceived = null
         styleFlow = MutableStateFlow(OverlayStyle())
-        snapshotEvents = MutableSharedFlow(extraBufferCapacity = 64)
+        snapshotEvents = MutableSharedFlow(replay = 1, extraBufferCapacity = 64)
         snapshotFlow = MutableStateFlow(
             PulseSnapshot(
                 bpm = 82,
@@ -150,10 +150,12 @@ class LanRelayServerTest {
             })
 
             Thread.sleep(150)
-            snapshotFlow.value = snapshotFlow.value.copy(
-                bpm = 124,
-                seq = 2L,
-                timestampMs = 1_700_000_001_000L
+            emitSnapshot(
+                snapshotFlow.value.copy(
+                    bpm = 124,
+                    seq = 2L,
+                    timestampMs = 1_700_000_001_000L
+                )
             )
 
             val response = future.get(4, TimeUnit.SECONDS)
@@ -194,7 +196,7 @@ class LanRelayServerTest {
             assertEquals("", reader.readLine()) // SSE blank line separator
             assertEquals(1, server.viewerCount.value)
 
-            snapshotFlow.value = snapshotFlow.value.copy(bpm = 136, seq = 2L)
+            emitSnapshot(snapshotFlow.value.copy(bpm = 136, seq = 2L))
             val pushedEvent = reader.readLine()
             assertTrue("Expected pushed SSE data line, got: $pushedEvent", pushedEvent.startsWith("data: "))
             assertTrue(pushedEvent.contains("\"bpm\":136"))
@@ -236,7 +238,7 @@ class LanRelayServerTest {
             assertEquals(1, server.viewerCount.value)
 
             // 2. Live snapshot push
-            snapshotFlow.value = snapshotFlow.value.copy(bpm = 148, seq = 2L)
+            emitSnapshot(snapshotFlow.value.copy(bpm = 148, seq = 2L))
             val updateFrame = WebSocketFrameCodec.readFrame(input)
             assertEquals(WebSocketFrameCodec.OPCODE_TEXT, updateFrame.opcode)
             assertTrue(updateFrame.text().contains("\"bpm\":148"))
@@ -320,13 +322,17 @@ class LanRelayServerTest {
             // Emit rapid burst seq=2..15 with zero delay to simulate dense BLE notifications
             for (seq in 2..15) {
                 val snap = snapshotFlow.value.copy(bpm = 70 + seq, seq = seq.toLong())
-                snapshotFlow.value = snap
-                assertTrue("SharedFlow buffer should accept seq=$seq", snapshotEvents.tryEmit(snap))
+                emitSnapshot(snap)
             }
 
             val receivedSeqs = mutableListOf<Long>()
-            repeat(14) {
+            while (receivedSeqs.size < 14) {
                 val frame = WebSocketFrameCodec.readFrame(input)
+                if (frame.opcode == WebSocketFrameCodec.OPCODE_PING) {
+                    out.write(maskedClientFrame(WebSocketFrameCodec.OPCODE_PONG, frame.payload))
+                    out.flush()
+                    continue
+                }
                 assertEquals(WebSocketFrameCodec.OPCODE_TEXT, frame.opcode)
                 val obj = PulseJson.parseObject(frame.text())
                 if (obj != null && obj.containsKey("seq")) {
@@ -347,6 +353,11 @@ class LanRelayServerTest {
             out.flush()
             WebSocketFrameCodec.readFrame(input)
         }
+    }
+
+    private fun emitSnapshot(snap: PulseSnapshot) {
+        snapshotFlow.value = snap
+        assertTrue("SharedFlow buffer should accept seq=${snap.seq}", snapshotEvents.tryEmit(snap))
     }
 
     private fun httpGet(path: String, readTimeoutMs: Int = 3_000): String {
