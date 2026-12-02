@@ -14,9 +14,8 @@
     --muted: rgba(255, 255, 255, 0.68);
     --card-bg: rgba(12, 16, 24, 0);
     --card-border: rgba(255, 255, 255, 0);
-    --scale: 1;
-    --font-size: 68px;
-    --radius: 18px;
+    --u: 68px;
+    --radius: calc(var(--u) * 0.26);
     --font-main: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
     --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
   }
@@ -29,6 +28,8 @@
     background: transparent !important;
     overflow: hidden;
     font-family: var(--font-main);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
     user-select: none;
   }
 
@@ -40,34 +41,45 @@
 
   #stage {
     position: relative;
-    transform: scale(var(--scale));
-    transform-origin: center center;
-    transition: transform 0.15s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .widget {
     position: relative;
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 16px;
-    padding: 14px 22px;
+    gap: calc(var(--u) * 0.24);
+    padding: calc(var(--u) * 0.20) calc(var(--u) * 0.30);
     border-radius: var(--radius);
     background: var(--card-bg);
-    border: 1.5px solid var(--card-border);
+    border: max(1.5px, calc(var(--u) * 0.024)) solid var(--card-border);
     color: var(--fg);
     transition: background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+  }
+
+  body[data-transparent="1"] .widget {
+    padding: calc(var(--u) * 0.12) calc(var(--u) * 0.16);
   }
 
   /* Theme specifics */
   body[data-theme="glass"] .widget {
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 calc(var(--u) * 0.16) calc(var(--u) * 0.44) rgba(0, 0, 0, 0.35);
   }
 
   body[data-theme="cyber"] .widget {
-    clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
-    box-shadow: 0 0 24px var(--accent-glow), inset 0 0 18px rgba(6, 217, 255, 0.08);
+    clip-path: polygon(
+      calc(var(--u) * 0.22) 0,
+      100% 0,
+      100% calc(100% - calc(var(--u) * 0.22)),
+      calc(100% - calc(var(--u) * 0.22)) 100%,
+      0 100%,
+      0 calc(var(--u) * 0.22)
+    );
+    box-shadow: 0 0 calc(var(--u) * 0.34) var(--accent-glow), inset 0 0 calc(var(--u) * 0.26) rgba(6, 217, 255, 0.08);
     border-radius: 0;
   }
 
@@ -89,20 +101,20 @@
     background-image:
       linear-gradient(rgba(40, 255, 126, 0.06) 1px, transparent 1px),
       linear-gradient(90deg, rgba(40, 255, 126, 0.06) 1px, transparent 1px);
-    background-size: 14px 14px;
-    box-shadow: 0 0 26px rgba(40, 255, 126, 0.14);
+    background-size: calc(var(--u) * 0.20) calc(var(--u) * 0.20);
+    box-shadow: 0 0 calc(var(--u) * 0.36) rgba(40, 255, 126, 0.14);
   }
 
   body[data-theme="pixel"] .widget {
     font-family: "Courier New", Consolas, monospace;
-    border-radius: 4px;
-    border-width: 3px;
-    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.75);
+    border-radius: max(3px, calc(var(--u) * 0.06));
+    border-width: max(2px, calc(var(--u) * 0.044));
+    box-shadow: calc(var(--u) * 0.06) calc(var(--u) * 0.06) 0 rgba(0, 0, 0, 0.75);
   }
 
   body[data-theme="pixel"] .bpm-value {
-    letter-spacing: 2px;
-    text-shadow: 3px 3px 0 rgba(0, 0, 0, 0.85);
+    letter-spacing: calc(var(--u) * 0.03);
+    text-shadow: calc(var(--u) * 0.044) calc(var(--u) * 0.044) 0 rgba(0, 0, 0, 0.85);
   }
 
   .heart-slot {
@@ -110,8 +122,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: calc(var(--font-size) * 0.85);
-    height: calc(var(--font-size) * 0.85);
+    width: calc(var(--u) * 0.85);
+    height: calc(var(--u) * 0.85);
     flex-shrink: 0;
   }
 
@@ -122,7 +134,8 @@
     height: 78%;
     overflow: visible;
     will-change: transform;
-    filter: drop-shadow(0 0 12px var(--accent-glow));
+    shape-rendering: geometricPrecision;
+    filter: drop-shadow(0 0 calc(var(--u) * 0.16) var(--accent-glow));
   }
 
   #heart-path {
@@ -136,6 +149,7 @@
     width: 116%;
     height: 116%;
     transform: rotate(-90deg);
+    shape-rendering: geometricPrecision;
     display: none;
   }
 
@@ -167,24 +181,24 @@
   .bpm-row {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: calc(var(--u) * 0.12);
   }
 
   .bpm-value {
-    font-size: var(--font-size);
+    font-size: var(--u);
     font-weight: 900;
     line-height: 0.95;
     font-variant-numeric: tabular-nums;
     color: var(--fg);
-    text-shadow: 0 2px 16px rgba(0, 0, 0, 0.65), 0 0 22px var(--accent-glow);
+    text-shadow: 0 calc(var(--u) * 0.03) calc(var(--u) * 0.22) rgba(0, 0, 0, 0.65), 0 0 calc(var(--u) * 0.32) var(--accent-glow);
   }
 
   .bpm-unit {
-    font-size: calc(var(--font-size) * 0.27);
+    font-size: calc(var(--u) * 0.27);
     font-weight: 800;
     letter-spacing: 0.08em;
     color: var(--accent);
-    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+    text-shadow: 0 1px calc(var(--u) * 0.12) rgba(0, 0, 0, 0.7);
   }
 
   .bpm-unit.hidden { display: none; }
@@ -192,30 +206,34 @@
   .zone-meta {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-top: 4px;
-    font-size: calc(var(--font-size) * 0.2);
+    gap: calc(var(--u) * 0.09);
+    margin-top: calc(var(--u) * 0.06);
+    font-size: calc(var(--u) * 0.21);
     font-weight: 600;
     color: var(--muted);
     letter-spacing: 0.04em;
-    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+    white-space: nowrap;
+    text-shadow: 0 1px calc(var(--u) * 0.09) rgba(0, 0, 0, 0.8);
   }
 
   .zone-meta.hidden { display: none; }
 
   .wave-wrap {
-    width: 148px;
-    height: calc(var(--font-size) * 0.82);
+    width: calc(var(--u) * 2.15);
+    height: calc(var(--u) * 0.82);
+    flex-shrink: 0;
     display: flex;
     align-items: center;
   }
 
   .wave-wrap.hidden { display: none; }
 
-  #ecg-canvas {
+  #ecg-svg {
     width: 100%;
     height: 100%;
     display: block;
+    overflow: visible;
+    shape-rendering: geometricPrecision;
   }
 
   /* Status dot & OBS Interact controls */
@@ -375,6 +393,17 @@
     color: #4ade80;
     min-height: 14px;
   }
+
+  .p-dim-box {
+    background: rgba(56, 189, 248, 0.10);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 11px;
+    line-height: 1.45;
+    color: #bae6fd;
+    margin: 6px 0 8px;
+  }
 </style>
 </head>
 <body data-theme="neon">
@@ -399,7 +428,18 @@
       </div>
 
       <div class="wave-wrap" id="wave-wrap">
-        <canvas id="ecg-canvas" width="296" height="112"></canvas>
+        <svg id="ecg-svg" viewBox="0 0 180 68" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <linearGradient id="ecg-grad" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="180" y2="0">
+              <stop id="ecg-stop-0" offset="0%" stop-color="#ff3b6b" stop-opacity="0.06" />
+              <stop id="ecg-stop-1" offset="75%" stop-color="#ff3b6b" stop-opacity="0.88" />
+              <stop id="ecg-stop-2" offset="100%" stop-color="#ffffff" stop-opacity="1" />
+            </linearGradient>
+          </defs>
+          <path id="ecg-path" d="M0,38.1 L175,38.1" fill="none" stroke="url(#ecg-grad)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+          <circle id="ecg-dot-glow" cx="175" cy="38.1" r="6" fill="#ff3b6b" fill-opacity="0.34" />
+          <circle id="ecg-dot" cx="175" cy="38.1" r="3.1" fill="#ffffff" />
+        </svg>
       </div>
     </div>
   </div>
@@ -430,12 +470,14 @@
       <label><input type="checkbox" id="cfg-demo" /> 本地演示模式 (无需手环预览动效)</label>
     </div>
 
-    <div class="p-title">外观微调</div>
+    <div class="p-title">外观微调 (纯矢量无损缩放)</div>
+    <div class="p-row"><label><input type="checkbox" id="cfg-fit" checked /> OBS 自动矢量铺满红框 (?obs=1 生效)</label></div>
+    <div class="p-dim-box" id="obs-dim-hint">正在测算实际尺寸...</div>
     <div class="p-row"><span>整体缩放</span><span id="lbl-scale">100%</span></div>
-    <input type="range" id="cfg-scale" min="50" max="200" value="100" />
+    <input type="range" id="cfg-scale" min="50" max="250" value="100" />
 
     <div class="p-row"><span>字号</span><span id="lbl-font">68px</span></div>
-    <input type="range" id="cfg-font" min="36" max="140" value="68" />
+    <input type="range" id="cfg-font" min="36" max="220" value="68" />
 
     <div class="p-row"><span>背景透明度</span><span id="lbl-bg">0%</span></div>
     <input type="range" id="cfg-bg" min="0" max="95" value="0" />
@@ -476,6 +518,7 @@
     theme: 'neon',
     host: '',
     demo: false,
+    fit: true,
     scale: 100,
     fontSize: 68,
     bgAlpha: -1, // -1 means follow theme default
@@ -503,8 +546,10 @@
     if (params.get('theme') && THEME_DEFAULTS[params.get('theme')]) s.theme = params.get('theme');
     if (params.get('host')) s.host = params.get('host');
     if (params.get('demo') === '1') s.demo = true;
-    if (params.get('scale')) s.scale = clamp(parseInt(params.get('scale'), 10) || 100, 50, 200);
-    if (params.get('font')) s.fontSize = clamp(parseInt(params.get('font'), 10) || 68, 36, 140);
+    if (params.get('fit') === '0') s.fit = false;
+    else if (params.get('fit') === '1') s.fit = true;
+    if (params.get('scale')) s.scale = clamp(parseInt(params.get('scale'), 10) || 100, 50, 250);
+    if (params.get('font')) s.fontSize = clamp(parseInt(params.get('font'), 10) || 68, 36, 220);
     if (params.get('bg')) s.bgAlpha = clamp(parseInt(params.get('bg'), 10) || 0, 0, 95);
     if (params.get('zone') === '0') s.zoneColor = false;
     if (params.get('color')) s.customColor = params.get('color');
@@ -538,6 +583,7 @@
   };
 
   var root = document.documentElement;
+  var widgetEl = document.getElementById('widget');
   var bpmValEl = document.getElementById('bpm-val');
   var bpmUnitEl = document.getElementById('bpm-unit');
   var zoneMetaEl = document.getElementById('zone-meta');
@@ -545,10 +591,16 @@
   var heartSvgEl = document.getElementById('heart-svg');
   var ringArcEl = document.getElementById('ring-arc');
   var waveWrapEl = document.getElementById('wave-wrap');
-  var ecgCanvas = document.getElementById('ecg-canvas');
-  var ecgCtx = ecgCanvas.getContext('2d');
+  var ecgPathEl = document.getElementById('ecg-path');
+  var ecgDotEl = document.getElementById('ecg-dot');
+  var ecgDotGlowEl = document.getElementById('ecg-dot-glow');
+  var ecgStop0El = document.getElementById('ecg-stop-0');
+  var ecgStop1El = document.getElementById('ecg-stop-1');
+  var obsDimHintEl = document.getElementById('obs-dim-hint');
   var statusDotEl = document.getElementById('status-dot');
   var statusTextEl = document.getElementById('status-text');
+  var currentAppliedU = 68;
+  var lastStaleFit = null;
 
   function zoneInfo(bpm) {
     if (!bpm || bpm <= 0) {
@@ -570,14 +622,52 @@
     return parseInt(m[1], 16) + ',' + parseInt(m[2], 16) + ',' + parseInt(m[3], 16);
   }
 
+  function updateObsDimHint() {
+    if (!obsDimHintEl || !widgetEl) return;
+    var r = widgetEl.getBoundingClientRect();
+    var w = Math.max(1, Math.round(r.width));
+    var h = Math.max(1, Math.round(r.height));
+    var recW = Math.ceil((w + 16) / 10) * 10;
+    var recH = Math.ceil((h + 16) / 10) * 10;
+    obsDimHintEl.textContent =
+      '实测素材大小: ' + w + '×' + h + ' px（OBS 浏览器源宽高设为 ' + recW + '×' + recH + ' 或按比例设大，右键心率「重置变换」即可 1:1 紧贴红框、任意放大全矢量清晰）';
+  }
+
+  function updateVectorScale() {
+    if (!widgetEl) return;
+    var shouldAutoFit = (isObs || params.get('fit') === '1') && settings.fit !== false && params.get('fit') !== '0';
+    var targetU = clamp(settings.fontSize * (settings.scale / 100), 18, 360);
+
+    if (shouldAutoFit) {
+      var r = widgetEl.getBoundingClientRect();
+      if (r.width > 10 && r.height > 10 && currentAppliedU > 1) {
+        var vw = window.innerWidth || 800;
+        var vh = window.innerHeight || 600;
+        var padX = Math.round(clamp(vw * 0.04, 8, 24));
+        var padY = Math.round(clamp(vh * 0.06, 8, 24));
+        var availW = Math.max(80, vw - padX);
+        var availH = Math.max(36, vh - padY);
+        var pxPerW = r.width / currentAppliedU;
+        var pxPerH = r.height / currentAppliedU;
+        var fitU = Math.min(availW / pxPerW, availH / pxPerH) * (settings.scale / 100);
+        targetU = Math.floor(clamp(fitU, 16, 480));
+      }
+    }
+
+    if (Math.abs(targetU - currentAppliedU) >= 1) {
+      currentAppliedU = targetU;
+      root.style.setProperty('--u', currentAppliedU + 'px');
+    }
+    updateObsDimHint();
+  }
+
   function applyThemeAndStyles() {
     document.body.setAttribute('data-theme', settings.theme);
     var td = THEME_DEFAULTS[settings.theme] || THEME_DEFAULTS.neon;
     var effectiveBg = settings.bgAlpha >= 0 ? settings.bgAlpha : td.bgAlpha;
     var effectiveBorder = effectiveBg === 0 ? 0 : td.borderAlpha;
 
-    root.style.setProperty('--scale', (settings.scale / 100).toFixed(2));
-    root.style.setProperty('--font-size', settings.fontSize + 'px');
+    document.body.setAttribute('data-transparent', (effectiveBg === 0 && effectiveBorder === 0) ? '1' : '0');
     root.style.setProperty('--card-bg', 'rgba(' + td.bgColor + ',' + (effectiveBg / 100).toFixed(2) + ')');
 
     var z = zoneInfo(state.stale ? 0 : state.bpm);
@@ -593,6 +683,8 @@
     document.querySelectorAll('#theme-grid .theme-btn').forEach(function (btn) {
       btn.classList.toggle('active', btn.dataset.theme === settings.theme);
     });
+
+    updateVectorScale();
   }
 
   function applySnapshot(data) {
@@ -629,13 +721,20 @@
     var zNow = zoneInfo(isStale ? 0 : rawBpm);
     root.style.setProperty('--accent', zNow.color);
     root.style.setProperty('--accent-glow', 'rgba(' + hexToRgb(zNow.color) + ',0.52)');
+
+    var shouldRefit = lastStaleFit !== isStale ||
+      (widgetEl && widgetEl.getBoundingClientRect().width > (window.innerWidth - 6));
+    lastStaleFit = isStale;
+    if (shouldRefit) {
+      updateVectorScale();
+    }
   }
 
   function applyRemoteStyle(remote) {
     if (!remote || typeof remote !== 'object') return;
     if (remote.theme && THEME_DEFAULTS[remote.theme] && !params.get('theme')) settings.theme = remote.theme;
-    if (typeof remote.scale === 'number' && !params.get('scale')) settings.scale = clamp(remote.scale, 50, 200);
-    if (typeof remote.fontSize === 'number' && !params.get('font')) settings.fontSize = clamp(remote.fontSize, 36, 140);
+    if (typeof remote.scale === 'number' && !params.get('scale')) settings.scale = clamp(remote.scale, 50, 250);
+    if (typeof remote.fontSize === 'number' && !params.get('font')) settings.fontSize = clamp(remote.fontSize, 36, 220);
     if (typeof remote.bgAlpha === 'number' && !params.get('bg')) settings.bgAlpha = clamp(remote.bgAlpha, -1, 95);
     if (typeof remote.zoneColor === 'boolean' && params.get('zone') !== '0') settings.zoneColor = remote.zoneColor;
     if (typeof remote.customColor === 'string' && !params.get('color')) settings.customColor = remote.customColor;
@@ -740,38 +839,31 @@
   }
 
   function drawEcg() {
-    var w = ecgCanvas.width;
-    var h = ecgCanvas.height;
+    var w = 180;
+    var h = 68;
     var mid = h * 0.56;
     var amp = h * 0.38;
     var accent = getComputedStyle(root).getPropertyValue('--accent').trim() || '#ff3b6b';
 
-    ecgCtx.clearRect(0, 0, w, h);
-    ecgCtx.lineWidth = 3;
-    ecgCtx.lineJoin = 'round';
-    ecgCtx.lineCap = 'round';
+    ecgStop0El.setAttribute('stop-color', accent);
+    ecgStop1El.setAttribute('stop-color', accent);
+    ecgDotGlowEl.setAttribute('fill', accent);
 
-    var grad = ecgCtx.createLinearGradient(0, 0, w, 0);
-    grad.addColorStop(0, 'rgba(' + hexToRgb(accent) + ',0.06)');
-    grad.addColorStop(0.75, 'rgba(' + hexToRgb(accent) + ',0.85)');
-    grad.addColorStop(1, '#ffffff');
-    ecgCtx.strokeStyle = grad;
-
-    ecgCtx.beginPath();
-    var step = w / (ecgSamples.length - 1);
+    var d = '';
+    var step = (w - 5) / (ecgSamples.length - 1);
     for (var i = 0; i < ecgSamples.length; i++) {
-      var x = i * step;
-      var y = mid - ecgSamples[i] * amp;
-      if (i === 0) ecgCtx.moveTo(x, y);
-      else ecgCtx.lineTo(x, y);
+      var x = (i * step).toFixed(1);
+      var y = (mid - ecgSamples[i] * amp).toFixed(1);
+      d += (i === 0 ? 'M' : ' L') + x + ',' + y;
     }
-    ecgCtx.stroke();
+    ecgPathEl.setAttribute('d', d);
 
-    var headY = mid - ecgSamples[ecgSamples.length - 1] * amp;
-    ecgCtx.fillStyle = '#ffffff';
-    ecgCtx.beginPath();
-    ecgCtx.arc(w - 2, headY, 3.6, 0, Math.PI * 2);
-    ecgCtx.fill();
+    var headX = (w - 5).toFixed(1);
+    var headY = (mid - ecgSamples[ecgSamples.length - 1] * amp).toFixed(1);
+    ecgDotEl.setAttribute('cx', headX);
+    ecgDotEl.setAttribute('cy', headY);
+    ecgDotGlowEl.setAttribute('cx', headX);
+    ecgDotGlowEl.setAttribute('cy', headY);
   }
 
   // Transport manager: WebSocket -> HTTP Long-Poll -> JSONP fallback (supports file:// OBS startup order)
@@ -981,6 +1073,7 @@
   var gearBtn = document.getElementById('gear-btn');
   var cfgHost = document.getElementById('cfg-host');
   var cfgDemo = document.getElementById('cfg-demo');
+  var cfgFit = document.getElementById('cfg-fit');
   var cfgScale = document.getElementById('cfg-scale');
   var cfgFont = document.getElementById('cfg-font');
   var cfgBg = document.getElementById('cfg-bg');
@@ -997,6 +1090,7 @@
     var bgVal = settings.bgAlpha >= 0 ? settings.bgAlpha : td.bgAlpha;
     cfgHost.value = settings.host;
     cfgDemo.checked = settings.demo;
+    cfgFit.checked = settings.fit !== false;
     cfgScale.value = settings.scale;
     document.getElementById('lbl-scale').textContent = settings.scale + '%';
     cfgFont.value = settings.fontSize;
@@ -1077,6 +1171,9 @@
   cfgDemo.addEventListener('change', function () {
     settings.demo = cfgDemo.checked; saveSettings(); startTransport();
   });
+  cfgFit.addEventListener('change', function () {
+    settings.fit = cfgFit.checked; applyThemeAndStyles(); saveSettings();
+  });
 
   document.getElementById('btn-apply').addEventListener('click', function () {
     settings.host = cfgHost.value.trim();
@@ -1089,6 +1186,7 @@
     var q = new URLSearchParams();
     q.set('theme', settings.theme);
     q.set('obs', '1');
+    q.set('fit', settings.fit !== false ? '1' : '0');
     if (settings.host.trim()) q.set('host', settings.host.trim());
     q.set('scale', String(settings.scale));
     q.set('font', String(settings.fontSize));
@@ -1119,6 +1217,10 @@
     showToast('已恢复默认样式');
   });
 
+  window.addEventListener('resize', updateVectorScale);
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(updateVectorScale);
+  }
   syncPanelInputs();
   applyThemeAndStyles();
   startTransport();
