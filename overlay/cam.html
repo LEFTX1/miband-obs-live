@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+<title>MiBand Studio · YouTube 游戏主播自适应摄像头框</title>
+<style>
+  :root {
+    --font-ui: "Bahnschrift", "DIN Next LT Pro", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+    --accent: #ff0033;
+    --accent2: #ff4d6d;
+    --glow: rgba(255, 0, 51, 0.52);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: var(--font-ui);
+    user-select: none;
+    background: #0b0d12;
+    color: #f1f5f9;
+  }
+
+  body.obs-clean,
+  html:has(body.obs-clean) {
+    background: transparent !important;
+  }
+
+  /* Preview workbench stage (hidden completely in ?obs=1 clean mode) */
+  #studio-shell {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    background:
+      radial-gradient(circle at 18% 12%, rgba(255, 0, 51, 0.14), transparent 45%),
+      radial-gradient(circle at 86% 82%, rgba(56, 189, 248, 0.10), transparent 48%),
+      #090b10;
+  }
+
+  body.obs-clean #studio-shell {
+    position: fixed;
+    inset: 0;
+    background: transparent !important;
+  }
+
+  #studio-topbar {
+    height: 54px;
+    padding: 0 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(13, 16, 23, 0.92);
+    backdrop-filter: blur(12px);
+    z-index: 40;
+    flex-shrink: 0;
+  }
+
+  body.obs-clean #studio-topbar,
+  body.obs-clean #studio-sidebar,
+  body.obs-clean .resize-handle,
+  body.obs-clean .dim-readout,
+  body.obs-clean #preview-cam-placeholder,
+  body.obs-clean #studio-toast {
+    display: none !important;
+  }
+
+  .brand-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .yt-badge-icon {
+    width: 30px;
+    height: 21px;
+    border-radius: 6px;
+    background: #ff0033;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 16px rgba(255, 0, 51, 0.45);
+    flex-shrink: 0;
+  }
+
+  .brand-title {
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    color: #f8fafc;
+  }
+
+  .brand-sub {
+    font-size: 11px;
+    color: #94a3b8;
+  }
+
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .tb-btn {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0;
+    font-size: 12px;
+    font-weight: 700;
+    font-family: var(--font-ui);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-decoration: none;
+    transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+  }
+
+  .tb-btn:hover {
+    border-color: rgba(255, 255, 255, 0.34);
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  .tb-btn.primary {
+    background: linear-gradient(135deg, #ff0033, #e11d48);
+    border-color: rgba(255, 255, 255, 0.25);
+    color: #ffffff;
+    box-shadow: 0 4px 16px rgba(255, 0, 51, 0.32);
+  }
+
+  .tb-btn.primary:hover {
+    filter: brightness(1.08);
+  }
+
+  #studio-workspace {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+
+  body.obs-clean #studio-workspace {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  #canvas-area {
+    flex: 1;
+    min-width: 0;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 28px;
+    overflow: auto;
+    background-image:
+      linear-gradient(45deg, rgba(255, 255, 255, 0.03) 25%, transparent 25%),
+      linear-gradient(-45deg, rgba(255, 255, 255, 0.03) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.03) 75%),
+      linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.03) 75%);
+    background-size: 28px 28px;
+    background-position: 0 0, 0 14px, 14px -14px, -14px 0;
+  }
+
+  body.obs-clean #canvas-area {
+    width: 100vw;
+    height: 100vh;
+    padding: 0;
+    margin: 0;
+    background: transparent !important;
+    overflow: hidden;
+  }
+
+  #cam-box {
+    position: relative;
+    width: 640px;
+    height: 360px;
+    min-width: 180px;
+    min-height: 120px;
+    max-width: 100%;
+    max-height: 100%;
+    flex-shrink: 0;
+  }
+
+  body.obs-clean #cam-box {
+    width: 100vw !important;
+    height: 100vh !important;
+    max-width: none !important;
+    max-height: none !important;
+  }
+
+  #preview-cam-placeholder {
+    position: absolute;
+    inset: 14px;
+    border-radius: 10px;
+    background:
+      radial-gradient(circle at 50% 38%, rgba(30, 41, 59, 0.72), rgba(10, 14, 22, 0.85)),
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.02) 0px, rgba(255, 255, 255, 0.02) 1px, transparent 1px, transparent 16px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: rgba(226, 232, 240, 0.45);
+    pointer-events: none;
+    z-index: 1;
+    transition: opacity 0.2s ease;
+  }
+
+  #preview-cam-placeholder.hidden-bg {
+    opacity: 0;
+  }
+
+  .cam-silhouette {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: 1.5px dashed rgba(255, 255, 255, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+  }
+
+  .cam-ph-txt {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+
+  .cam-ph-sub {
+    font-size: 10.5px;
+    font-family: var(--font-mono);
+    color: rgba(148, 163, 184, 0.65);
+  }
+
+  /* Pure vector responsive SVG frame */
+  #cam-frame-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  /* Floating interactive resize handles in preview mode */
+  .resize-handle {
+    position: absolute;
+    z-index: 25;
+    background: rgba(15, 20, 30, 0.92);
+    border: 1.5px solid #38bdf8;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
+    transition: transform 0.12s ease, background 0.12s ease;
+  }
+
+  .resize-handle:hover {
+    background: #38bdf8;
+    transform: scale(1.18);
+  }
+
+  .rh-r {
+    right: -7px;
+    top: 50%;
+    width: 12px;
+    height: 36px;
+    margin-top: -18px;
+    border-radius: 999px;
+    cursor: ew-resize;
+  }
+
+  .rh-b {
+    bottom: -7px;
+    left: 50%;
+    width: 36px;
+    height: 12px;
+    margin-left: -18px;
+    border-radius: 999px;
+    cursor: ns-resize;
+  }
+
+  .rh-br {
+    right: -8px;
+    bottom: -8px;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    cursor: nwse-resize;
+  }
+
+  .dim-readout {
+    position: absolute;
+    top: -30px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(15, 20, 30, 0.92);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: #bae6fd;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    white-space: nowrap;
+    z-index: 20;
+    pointer-events: none;
+  }
+
+  /* Studio right inspector */
+  #studio-sidebar {
+    width: 332px;
+    flex-shrink: 0;
+    background: rgba(14, 17, 24, 0.96);
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    z-index: 30;
+  }
+
+  .s-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .s-section:last-child { border-bottom: none; padding-bottom: 0; }
+
+  .s-head {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #94a3b8;
+  }
+
+  .s-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .s-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .s-grid-5 {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .chip-btn {
+    padding: 7px 6px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    background: rgba(255, 255, 255, 0.04);
+    color: #cbd5e1;
+    font-size: 11px;
+    font-weight: 700;
+    font-family: var(--font-ui);
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.14s ease;
+  }
+
+  .chip-btn:hover {
+    border-color: rgba(255, 255, 255, 0.28);
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .chip-btn.active {
+    background: rgba(255, 0, 51, 0.18);
+    border-color: #ff0033;
+    color: #ffffff;
+    box-shadow: 0 0 12px rgba(255, 0, 51, 0.24);
+  }
+
+  .s-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: #cbd5e1;
+  }
+
+  .s-row label {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    cursor: pointer;
+  }
+
+  .s-val {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: #94a3b8;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: #ff0033;
+    cursor: pointer;
+  }
+
+  input[type="text"] {
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(6, 9, 14, 0.9);
+    color: #f8fafc;
+    font-size: 12px;
+    font-family: var(--font-ui);
+    outline: none;
+  }
+
+  input[type="text"]:focus {
+    border-color: #ff0033;
+  }
+
+  input[type="number"] {
+    width: 78px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(6, 9, 14, 0.9);
+    color: #f8fafc;
+    font-size: 12px;
+    font-family: var(--font-mono);
+    outline: none;
+  }
+
+  input[type="color"] {
+    width: 34px;
+    height: 24px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 6px;
+    background: none;
+    cursor: pointer;
+  }
+
+  .guide-card {
+    background: rgba(56, 189, 248, 0.08);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    border-radius: 10px;
+    padding: 10px;
+    font-size: 11px;
+    line-height: 1.55;
+    color: #cbd5e1;
+  }
+
+  .guide-card b { color: #e0f2fe; }
+
+  #studio-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.95);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #e0f2fe;
+    font-size: 12px;
+    font-weight: 700;
+    z-index: 200;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+
+  #studio-toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(-4px);
+  }
+
+  @media (max-width: 900px) {
+    #studio-workspace { flex-direction: column; overflow-y: auto; }
+    #studio-sidebar { width: 100%; border-left: none; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+    #canvas-area { min-height: 360px; }
+  }
+</style>
+</head>
+<body>
+  <div id="studio-shell">
+    <header id="studio-topbar">
+      <div class="brand-row">
+        <div class="yt-badge-icon">
+          <svg width="12" height="12" viewBox="0 0 12 12"><polygon points="3.5,2 10,6 3.5,10" fill="#ffffff"/></svg>
+        </div>
+        <div>
+          <div class="brand-title">YouTube 游戏主播摄像头框 · 自由矢量拉伸版</div>
+          <div class="brand-sub">9-Slice 真矢量像素自适应：任意拖拽/修改宽高比均不变形、不模糊、中心全透明</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <a class="tb-btn" href="/">💓 返回心率叠加组件</a>
+        <button type="button" class="tb-btn" id="btn-export-svg">⬇ 导出矢量 SVG</button>
+        <button type="button" class="tb-btn" id="btn-export-png">⬇ 导出透明 PNG</button>
+        <button type="button" class="tb-btn primary" id="btn-copy-obs">📋 复制 OBS 透明链接</button>
+      </div>
+    </header>
+
+    <div id="studio-workspace">
+      <main id="canvas-area">
+        <div id="cam-box">
+          <div class="dim-readout" id="dim-readout">640 × 360 px (16:9)</div>
+          <div id="preview-cam-placeholder">
+            <div class="cam-silhouette">📷</div>
+            <div class="cam-ph-txt">此处将透出 OBS 底层摄像头画面（全透明挖空）</div>
+            <div class="cam-ph-sub">拖拽右边 / 下边 / 右下角蓝色手柄，或直接输入目标宽高</div>
+          </div>
+          <svg id="cam-frame-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+          <div class="resize-handle rh-r" data-dir="r" title="向右自由拉伸宽度"></div>
+          <div class="resize-handle rh-b" data-dir="b" title="向下自由拉伸高度"></div>
+          <div class="resize-handle rh-br" data-dir="br" title="自由拉伸宽高"></div>
+        </div>
+      </main>
+
+      <aside id="studio-sidebar">
+        <div class="s-section">
+          <div class="s-head">主播风格预设</div>
+          <div class="s-grid-2" id="preset-grid">
+            <button type="button" class="chip-btn active" data-preset="yt-red">YouTube 电竞红</button>
+            <button type="button" class="chip-btn" data-preset="yt-gold">创作者黑金</button>
+            <button type="button" class="chip-btn" data-preset="val-clove">暮蝶赛博霓虹</button>
+            <button type="button" class="chip-btn" data-preset="minimal">极简战术细框</button>
+          </div>
+        </div>
+
+        <div class="s-section">
+          <div class="s-head">比例快捷 & 自定义像素宽高</div>
+          <div class="s-grid-5" id="ratio-grid">
+            <button type="button" class="chip-btn active" data-w="640" data-h="360">16:9</button>
+            <button type="button" class="chip-btn" data-w="520" data-h="390">4:3</button>
+            <button type="button" class="chip-btn" data-w="420" data-h="420">1:1</button>
+            <button type="button" class="chip-btn" data-w="340" data-h="520">9:16</button>
+            <button type="button" class="chip-btn" data-w="720" data-h="300">超宽</button>
+          </div>
+          <div class="s-row">
+            <span>精准尺寸(px)</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <input type="number" id="inp-w" min="180" max="1920" value="640" />
+              <span>×</span>
+              <input type="number" id="inp-h" min="120" max="1080" value="360" />
+            </div>
+          </div>
+        </div>
+
+        <div class="s-section">
+          <div class="s-head">几何轮廓 & 边框工艺</div>
+          <div class="s-grid-3" id="corner-grid">
+            <button type="button" class="chip-btn active" data-corner="chamfer">电竞切角</button>
+            <button type="button" class="chip-btn" data-corner="round">圆润圆角</button>
+            <button type="button" class="chip-btn" data-corner="sharp">硬朗直角</button>
+          </div>
+          <div class="s-row"><span>边框厚度</span><span class="s-val" id="lbl-thick">3.5px</span></div>
+          <input type="range" id="cfg-thick" min="1.5" max="8" step="0.5" value="3.5" />
+          <div class="s-row"><span>倒角大小</span><span class="s-val" id="lbl-corner-size">18px</span></div>
+          <input type="range" id="cfg-corner-size" min="4" max="42" step="1" value="18" />
+          <div class="s-row"><span>外圈霓虹光晕</span><span class="s-val" id="lbl-glow">70%</span></div>
+          <input type="range" id="cfg-glow" min="0" max="100" step="5" value="70" />
+          <div class="s-row">
+            <span>主色调 / 次强调</span>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input type="color" id="cfg-c1" value="#ff0033" />
+              <input type="color" id="cfg-c2" value="#ff4d6d" />
+            </div>
+          </div>
+        </div>
+
+        <div class="s-section">
+          <div class="s-head">YouTube 主播标识与动效</div>
+          <div class="s-row"><label><input type="checkbox" id="cfg-live" checked /> 左上角 LIVE 直播胶囊</label></div>
+          <div class="s-row"><label><input type="checkbox" id="cfg-play" checked /> 右上角 YouTube 播放三角角标</label></div>
+          <div class="s-row"><label><input type="checkbox" id="cfg-bar" checked /> 底部 YouTube 红线进度条装饰</label></div>
+          <div class="s-row"><label><input type="checkbox" id="cfg-brackets" checked /> 四角战术校准包角 + 边框流光</label></div>
+          <div class="s-row"><label><input type="checkbox" id="cfg-bpm-sync" /> 💓 心率高能自动联动变红/加速</label></div>
+          <div class="s-row"><span>主播角标文字 (留空隐藏)</span></div>
+          <input type="text" id="cfg-tag" maxlength="24" value="GAMING LIVE" placeholder="输入频道名/ID 或留空" />
+          <div class="s-row"><label><input type="checkbox" id="cfg-hide-ph" /> 隐藏预览假背景仅看透底边框</label></div>
+        </div>
+
+        <div class="guide-card">
+          <b>OBS 无损拉伸用法：</b><br />
+          1. 点上方<b>「复制 OBS 透明链接」</b>，在 OBS 添加<b>「浏览器」</b>源粘贴 URL。<br />
+          2. 在 OBS 浏览器源属性里把<b>宽度/高度</b>设为与摄像头一致的尺寸（如 <code>640×360</code> 或 <code>420×420</code>），框体会自动重绘保证四角与边框永不变形！<br />
+          3. 或者直接点上方<b>「导出透明 PNG」/「导出矢量 SVG」</b>以静态图像源叠加。
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <div id="studio-toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var STORAGE_KEY = 'miband_pulse_camframe_v1';
+  var PRESETS = {
+    'yt-red':    { c1: '#ff0033', c2: '#ff4d6d', corner: 'chamfer', thick: 3.5, cornerSize: 18, glow: 70, showLive: true, showPlay: true, showBar: true, showBrackets: true, tag: 'GAMING LIVE' },
+    'yt-gold':   { c1: '#fbbf24', c2: '#fde68a', corner: 'chamfer', thick: 3.0, cornerSize: 16, glow: 55, showLive: true, showPlay: true, showBar: true, showBrackets: true, tag: 'CREATOR CAM' },
+    'val-clove': { c1: '#e879f9', c2: '#38bdf8', corner: 'chamfer', thick: 3.5, cornerSize: 20, glow: 78, showLive: true, showPlay: false, showBar: true, showBrackets: true, tag: 'CLOVE // LIVE' },
+    'minimal':   { c1: '#ff0033', c2: '#f8fafc', corner: 'round',   thick: 2.0, cornerSize: 12, glow: 35, showLive: true, showPlay: false, showBar: false, showBrackets: true, tag: '' }
+  };
+
+  var DEFAULTS = {
+    preset: 'yt-red',
+    w: 640,
+    h: 360,
+    corner: 'chamfer',
+    thick: 3.5,
+    cornerSize: 18,
+    glow: 70,
+    c1: '#ff0033',
+    c2: '#ff4d6d',
+    showLive: true,
+    showPlay: true,
+    showBar: true,
+    showBrackets: true,
+    bpmSync: false,
+    tag: 'GAMING LIVE',
+    hidePh: false
+  };
+
+  var params = new URLSearchParams(location.search);
+  var isObs = /OBS\/|obs-project\.com/i.test(navigator.userAgent) || params.get('obs') === '1';
+  if (isObs && params.get('panel') !== '1') {
+    document.body.classList.add('obs-clean');
+  }
+
+  function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+  function loadCfg() {
+    var c = Object.assign({}, DEFAULTS);
+    try {
+      var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      Object.assign(c, saved);
+    } catch (e) {}
+    if (params.get('preset') && PRESETS[params.get('preset')]) {
+      Object.assign(c, PRESETS[params.get('preset')], { preset: params.get('preset') });
+    }
+    if (params.get('corner')) c.corner = params.get('corner');
+    if (params.get('thick')) c.thick = clamp(parseFloat(params.get('thick')) || 3.5, 1.5, 8);
+    if (params.get('r')) c.cornerSize = clamp(parseInt(params.get('r'), 10) || 18, 4, 42);
+    if (params.get('glow')) c.glow = clamp(parseInt(params.get('glow'), 10), 0, 100);
+    if (params.get('c1')) c.c1 = params.get('c1');
+    if (params.get('c2')) c.c2 = params.get('c2');
+    if (params.get('live') !== null) c.showLive = params.get('live') !== '0';
+    if (params.get('play') !== null) c.showPlay = params.get('play') !== '0';
+    if (params.get('bar') !== null) c.showBar = params.get('bar') !== '0';
+    if (params.get('brackets') !== null) c.showBrackets = params.get('brackets') !== '0';
+    if (params.get('bpmsync') !== null) c.bpmSync = params.get('bpmsync') === '1';
+    if (params.get('tag') !== null) c.tag = params.get('tag');
+    if (params.get('w')) c.w = clamp(parseInt(params.get('w'), 10) || 640, 180, 1920);
+    if (params.get('h')) c.h = clamp(parseInt(params.get('h'), 10) || 360, 120, 1080);
+    return c;
+  }
+
+  var cfg = loadCfg();
+  var liveBpm = 0;
+  var liveStale = true;
+
+  function saveCfg() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch (e) {}
+  }
+
+  function escXml(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function effectiveColors() {
+    if (cfg.bpmSync && !liveStale && liveBpm > 0) {
+      if (liveBpm >= 135) return { c1: '#ff2e4c', c2: '#ff8a00', speed: '1.6s', bpmTag: liveBpm + ' BPM' };
+      if (liveBpm >= 100) return { c1: '#e879f9', c2: '#ff4d6d', speed: '2.8s', bpmTag: liveBpm + ' BPM' };
+      return { c1: '#38bdf8', c2: '#818cf8', speed: '4.4s', bpmTag: liveBpm + ' BPM' };
+    }
+    return { c1: cfg.c1, c2: cfg.c2, speed: '4.2s', bpmTag: '' };
+  }
+
+  // Computes perimeter path using exact physical pixels (zero distortion across ANY WxH aspect ratio)
+  function buildFramePath(x, y, w, h, cornerType, cs) {
+    var cut = Math.min(cs, w * 0.22, h * 0.22);
+    if (cornerType === 'sharp' || cut <= 1) {
+      return 'M ' + x + ',' + y + ' L ' + (x + w) + ',' + y + ' L ' + (x + w) + ',' + (y + h) + ' L ' + x + ',' + (y + h) + ' Z';
+    }
+    if (cornerType === 'round') {
+      var r = cut;
+      return 'M ' + (x + r) + ',' + y +
+        ' L ' + (x + w - r) + ',' + y +
+        ' A ' + r + ',' + r + ' 0 0 1 ' + (x + w) + ',' + (y + r) +
+        ' L ' + (x + w) + ',' + (y + h - r) +
+        ' A ' + r + ',' + r + ' 0 0 1 ' + (x + w - r) + ',' + (y + h) +
+        ' L ' + (x + r) + ',' + (y + h) +
+        ' A ' + r + ',' + r + ' 0 0 1 ' + x + ',' + (y + h - r) +
+        ' L ' + x + ',' + (y + r) +
+        ' A ' + r + ',' + r + ' 0 0 1 ' + (x + r) + ',' + y + ' Z';
+    }
+    // Tactical esports 45-deg chamfer (always crisp 45 degrees regardless of aspect ratio!)
+    var c1 = cut;
+    var c2 = Math.round(cut * 0.62);
+    return 'M ' + (x + c1) + ',' + y +
+      ' L ' + (x + w - c2) + ',' + y +
+      ' L ' + (x + w) + ',' + (y + c2) +
+      ' L ' + (x + w) + ',' + (y + h - c1) +
+      ' L ' + (x + w - c1) + ',' + (y + h) +
+      ' L ' + (x + c2) + ',' + (y + h) +
+      ' L ' + x + ',' + (y + h - c2) +
+      ' L ' + x + ',' + (y + c1) + ' Z';
+  }
+
+  function buildFrameSvgMarkup(W, H, forExport) {
+    W = Math.max(120, Math.round(W));
+    H = Math.max(80, Math.round(H));
+    var T = cfg.thick;
+    var pad = Math.round(clamp(Math.min(W, H) * 0.03, 10, 18));
+    var fw = Math.max(40, W - pad * 2);
+    var fh = Math.max(40, H - pad * 2);
+    var cs = Math.round(clamp(cfg.cornerSize, 4, Math.min(fw, fh) * 0.24));
+    var cols = effectiveColors();
+    var c1 = cols.c1;
+    var c2 = cols.c2;
+    var glowAlpha = (cfg.glow / 100).toFixed(2);
+    var glowDev = (3 + (cfg.glow / 100) * 6).toFixed(1);
+
+    var outerD = buildFramePath(pad, pad, fw, fh, cfg.corner, cs);
+    var innerInset = T * 0.9 + 2.5;
+    var innerD = buildFramePath(pad + innerInset, pad + innerInset, fw - innerInset * 2, fh - innerInset * 2, cfg.corner, Math.max(2, cs - 3));
+    var perimApprox = 2 * (fw + fh);
+    var dashLen = Math.round(Math.max(54, Math.min(fw, fh) * 0.34));
+
+    var out = [];
+    out.push('<defs>');
+    out.push('<linearGradient id="ytRimGrad" x1="0%" y1="0%" x2="100%" y2="100%">');
+    out.push('<stop offset="0%" stop-color="' + c1 + '"/>');
+    out.push('<stop offset="52%" stop-color="' + c2 + '"/>');
+    out.push('<stop offset="100%" stop-color="' + c1 + '"/>');
+    out.push('</linearGradient>');
+
+    out.push('<linearGradient id="ytCarbonGrad" x1="0%" y1="0%" x2="100%" y2="0%">');
+    out.push('<stop offset="0%" stop-color="#111319" stop-opacity="0.96"/>');
+    out.push('<stop offset="100%" stop-color="#1a1d26" stop-opacity="0.94"/>');
+    out.push('</linearGradient>');
+
+    if (cfg.glow > 0) {
+      out.push('<filter id="ytGlowF" x="-12%" y="-12%" width="124%" height="124%">');
+      out.push('<feDropShadow dx="0" dy="0" stdDeviation="' + glowDev + '" flood-color="' + c1 + '" flood-opacity="' + glowAlpha + '"/>');
+      out.push('</filter>');
+    }
+    out.push('</defs>');
+
+    // Soft outer glow halo
+    if (cfg.glow > 0) {
+      out.push('<path d="' + outerD + '" fill="none" stroke="' + c1 + '" stroke-opacity="' + (cfg.glow / 220).toFixed(2) + '" stroke-width="' + (T + 5).toFixed(1) + '" filter="url(#ytGlowF)"/>');
+    }
+
+    // Main perimeter border (center remains 100% transparent!)
+    out.push('<path d="' + outerD + '" fill="none" stroke="url(#ytRimGrad)" stroke-width="' + T.toFixed(1) + '" stroke-linejoin="round"/>');
+    // Subtle dark-carbon backing contrast edge + inner hairline
+    out.push('<path d="' + innerD + '" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>');
+
+    // Animated perimeter neon flow gleam (paused/omitted cleanly in static export if desired)
+    if (cfg.showBrackets && !forExport) {
+      out.push('<path d="' + outerD + '" fill="none" stroke="#ffffff" stroke-opacity="0.72" stroke-width="' + Math.max(1.6, T * 0.56).toFixed(1) + '" stroke-linecap="round" stroke-dasharray="' + dashLen + ' ' + Math.round(perimApprox) + '">');
+      out.push('<animate attributeName="stroke-dashoffset" from="0" to="-' + Math.round(perimApprox + dashLen) + '" dur="' + cols.speed + '" repeatCount="indefinite"/>');
+      out.push('</path>');
+    }
+
+    // 4-Corner Tactical Brackets (pixel-invariant size so stretching W/H NEVER stretches corners!)
+    if (cfg.showBrackets) {
+      var arm = Math.round(clamp(Math.min(fw, fh) * 0.13, 18, 34));
+      var bOff = pad - 4;
+      var bw = fw + 8;
+      var bh = fh + 8;
+      var bt = Math.max(2.6, T * 0.88).toFixed(1);
+      var brk = [];
+      // Top-left
+      brk.push('M ' + bOff + ',' + (bOff + arm) + ' L ' + bOff + ',' + bOff + ' L ' + (bOff + arm) + ',' + bOff);
+      // Top-right
+      brk.push('M ' + (bOff + bw - arm) + ',' + bOff + ' L ' + (bOff + bw) + ',' + bOff + ' L ' + (bOff + bw) + ',' + (bOff + arm));
+      // Bottom-right
+      brk.push('M ' + (bOff + bw) + ',' + (bOff + bh - arm) + ' L ' + (bOff + bw) + ',' + (bOff + bh) + ' L ' + (bOff + bw - arm) + ',' + (bOff + bh));
+      // Bottom-left
+      brk.push('M ' + (bOff + arm) + ',' + (bOff + bh) + ' L ' + bOff + ',' + (bOff + bh) + ' L ' + bOff + ',' + (bOff + bh - arm));
+      out.push('<path d="' + brk.join(' ') + '" fill="none" stroke="#f8fafc" stroke-opacity="0.92" stroke-width="' + bt + '" stroke-linecap="square" stroke-linejoin="miter"/>');
+      // Corner accent ticks
+      out.push('<path d="M ' + (bOff + 4) + ',' + (bOff + arm * 0.55) + ' L ' + (bOff + 4) + ',' + (bOff + 4) + ' L ' + (bOff + arm * 0.55) + ',' + (bOff + 4) + '" fill="none" stroke="' + c1 + '" stroke-width="2"/>');
+      out.push('<path d="M ' + (bOff + bw - arm * 0.55) + ',' + (bOff + bh - 4) + ' L ' + (bOff + bw - 4) + ',' + (bOff + bh - 4) + ' L ' + (bOff + bw - 4) + ',' + (bOff + bh - arm * 0.55) + '" fill="none" stroke="' + c2 + '" stroke-width="2"/>');
+    }
+
+    // Top-left YouTube LIVE pill badge
+    if (cfg.showLive) {
+      var lx = pad + Math.max(12, cs * 0.72);
+      var ly = pad - 11;
+      var pw = 66;
+      var ph = 22;
+      out.push('<g>');
+      out.push('<rect x="' + lx + '" y="' + ly + '" width="' + pw + '" height="' + ph + '" rx="6" fill="' + c1 + '" stroke="#0f1118" stroke-width="2"/>');
+      out.push('<circle cx="' + (lx + 13) + '" cy="' + (ly + ph / 2) + '" r="3.6" fill="#ffffff">');
+      if (!forExport) {
+        out.push('<animate attributeName="opacity" values="1;0.35;1" dur="1.35s" repeatCount="indefinite"/>');
+      }
+      out.push('</circle>');
+      out.push('<text x="' + (lx + 23) + '" y="' + (ly + 14.8) + '" fill="#ffffff" font-size="11.5" font-weight="900" font-family="Bahnschrift, Segoe UI, sans-serif" letter-spacing="1.2">LIVE</text>');
+      out.push('</g>');
+    }
+
+    // Top-right YouTube iconic play badge button
+    if (cfg.showPlay) {
+      var px = pad + fw - 38;
+      var py = pad - 12;
+      out.push('<g>');
+      out.push('<rect x="' + px + '" y="' + py + '" width="34" height="24" rx="7" fill="' + c1 + '" stroke="#0f1118" stroke-width="2"/>');
+      out.push('<polygon points="' + (px + 13) + ',' + (py + 6.5) + ' ' + (px + 24) + ',' + (py + 12) + ' ' + (px + 13) + ',' + (py + 17.5) + '" fill="#ffffff"/>');
+      out.push('</g>');
+    }
+
+    // Bottom YouTube player progress bar motif along the lower rim
+    if (cfg.showBar && fw > 160) {
+      var bx0 = pad + Math.max(24, cs + 14);
+      var bx1 = pad + fw - Math.max(24, cs + 14);
+      if (cfg.tag && cfg.tag.trim()) bx1 = Math.min(bx1, pad + fw - 148);
+      if (bx1 > bx0 + 48) {
+        var by = pad + fh;
+        var bSpan = bx1 - bx0;
+        var activeLen = Math.round(bSpan * 0.72);
+        out.push('<rect x="' + bx0 + '" y="' + (by - 1.8) + '" width="' + bSpan + '" height="3.6" rx="1.8" fill="rgba(255,255,255,0.22)"/>');
+        out.push('<rect x="' + bx0 + '" y="' + (by - 1.8) + '" width="' + activeLen + '" height="3.6" rx="1.8" fill="' + c1 + '"/>');
+        out.push('<circle cx="' + (bx0 + activeLen) + '" cy="' + by + '" r="4.6" fill="' + c1 + '" stroke="#ffffff" stroke-width="1.5"/>');
+      }
+    }
+
+    // Bottom-right Creator Nameplate / BPM optional badge
+    var tagStr = (cfg.tag || '').trim();
+    var displayTag = cols.bpmTag ? (tagStr ? (tagStr + ' · ' + cols.bpmTag) : cols.bpmTag) : tagStr;
+    if (displayTag) {
+      var tw = Math.max(76, Math.min(fw * 0.56, displayTag.length * 8.2 + 26));
+      var th = 23;
+      var tx = pad + fw - tw - Math.max(12, cs * 0.65);
+      var ty = pad + fh - th / 2;
+      var plateD = 'M ' + (tx + 7) + ',' + ty + ' L ' + (tx + tw) + ',' + ty + ' L ' + (tx + tw - 7) + ',' + (ty + th) + ' L ' + tx + ',' + (ty + th) + ' Z';
+      out.push('<g>');
+      out.push('<path d="' + plateD + '" fill="url(#ytCarbonGrad)" stroke="' + c1 + '" stroke-width="1.6"/>');
+      out.push('<rect x="' + (tx + 8) + '" y="' + (ty + 6) + '" width="3" height="11" rx="1.5" fill="' + c1 + '"/>');
+      out.push('<text x="' + (tx + tw / 2 + 2) + '" y="' + (ty + 15.2) + '" fill="#f8fafc" font-size="11" font-weight="800" font-family="Bahnschrift, Segoe UI, Microsoft YaHei, sans-serif" letter-spacing="0.9" text-anchor="middle">' + escXml(displayTag) + '</text>');
+      out.push('</g>');
+    }
+
+    return out.join('');
+  }
+
+  var camBoxEl = document.getElementById('cam-box');
+  var frameSvgEl = document.getElementById('cam-frame-svg');
+  var dimReadoutEl = document.getElementById('dim-readout');
+  var phEl = document.getElementById('preview-cam-placeholder');
+  var toastEl = document.getElementById('studio-toast');
+
+  function formatAspect(w, h) {
+    function gcd(a, b) { return b ? gcd(b, a % b) : a; }
+    var g = gcd(Math.round(w), Math.round(h));
+    var rw = Math.round(w / g), rh = Math.round(h / g);
+    if (rw <= 32 && rh <= 32) return rw + ':' + rh;
+    return (w / h).toFixed(2) + ':1';
+  }
+
+  function renderFrame() {
+    var rect = camBoxEl.getBoundingClientRect();
+    var W = Math.max(120, Math.round(rect.width || cfg.w));
+    var H = Math.max(80, Math.round(rect.height || cfg.h));
+    frameSvgEl.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    frameSvgEl.innerHTML = buildFrameSvgMarkup(W, H, false);
+    if (!isObs) {
+      dimReadoutEl.textContent = W + ' × ' + H + ' px (' + formatAspect(W, H) + ')';
+    }
+  }
+
+  function applyBoxDimensions() {
+    if (isObs) return;
+    camBoxEl.style.width = cfg.w + 'px';
+    camBoxEl.style.height = cfg.h + 'px';
+    document.getElementById('inp-w').value = String(Math.round(cfg.w));
+    document.getElementById('inp-h').value = String(Math.round(cfg.h));
+    renderFrame();
+  }
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    setTimeout(function () {
+      if (toastEl.textContent === msg) toastEl.classList.remove('show');
+    }, 2400);
+  }
+
+  function syncInputs() {
+    document.querySelectorAll('#preset-grid .chip-btn').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.preset === cfg.preset);
+    });
+    document.querySelectorAll('#corner-grid .chip-btn').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.corner === cfg.corner);
+    });
+    document.getElementById('inp-w').value = String(Math.round(cfg.w));
+    document.getElementById('inp-h').value = String(Math.round(cfg.h));
+    document.getElementById('cfg-thick').value = String(cfg.thick);
+    document.getElementById('lbl-thick').textContent = cfg.thick + 'px';
+    document.getElementById('cfg-corner-size').value = String(cfg.cornerSize);
+    document.getElementById('lbl-corner-size').textContent = cfg.cornerSize + 'px';
+    document.getElementById('cfg-glow').value = String(cfg.glow);
+    document.getElementById('lbl-glow').textContent = cfg.glow + '%';
+    document.getElementById('cfg-c1').value = cfg.c1;
+    document.getElementById('cfg-c2').value = cfg.c2;
+    document.getElementById('cfg-live').checked = cfg.showLive;
+    document.getElementById('cfg-play').checked = cfg.showPlay;
+    document.getElementById('cfg-bar').checked = cfg.showBar;
+    document.getElementById('cfg-brackets').checked = cfg.showBrackets;
+    document.getElementById('cfg-bpm-sync').checked = cfg.bpmSync;
+    document.getElementById('cfg-tag').value = cfg.tag;
+    document.getElementById('cfg-hide-ph').checked = cfg.hidePh;
+    phEl.classList.toggle('hidden-bg', cfg.hidePh);
+  }
+
+  // Interactive resize handles (drag right / bottom / corner freely!)
+  if (!isObs) {
+    var dragState = null;
+    document.querySelectorAll('.resize-handle').forEach(function (h) {
+      h.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        var rect = camBoxEl.getBoundingClientRect();
+        dragState = {
+          dir: h.dataset.dir,
+          startX: e.clientX,
+          startY: e.clientY,
+          startW: rect.width,
+          startH: rect.height
+        };
+      });
+    });
+    window.addEventListener('pointermove', function (e) {
+      if (!dragState) return;
+      var areaRect = document.getElementById('canvas-area').getBoundingClientRect();
+      var maxW = Math.max(240, Math.round(areaRect.width - 56));
+      var maxH = Math.max(180, Math.round(areaRect.height - 64));
+      if (dragState.dir === 'r' || dragState.dir === 'br') {
+        cfg.w = Math.round(clamp(dragState.startW + (e.clientX - dragState.startX) * 1.4, 180, Math.min(1920, maxW)));
+      }
+      if (dragState.dir === 'b' || dragState.dir === 'br') {
+        cfg.h = Math.round(clamp(dragState.startH + (e.clientY - dragState.startY) * 1.4, 120, Math.min(1080, maxH)));
+      }
+      document.querySelectorAll('#ratio-grid .chip-btn').forEach(function (x) { x.classList.remove('active'); });
+      applyBoxDimensions();
+    });
+    window.addEventListener('pointerup', function () {
+      if (dragState) {
+        dragState = null;
+        saveCfg();
+      }
+    });
+  }
+
+  // Controls binding
+  document.getElementById('preset-grid').addEventListener('click', function (e) {
+    var b = e.target.closest('.chip-btn[data-preset]');
+    if (!b) return;
+    var p = PRESETS[b.dataset.preset];
+    if (!p) return;
+    Object.assign(cfg, p, { preset: b.dataset.preset });
+    syncInputs();
+    saveCfg();
+    renderFrame();
+  });
+
+  document.getElementById('ratio-grid').addEventListener('click', function (e) {
+    var b = e.target.closest('.chip-btn[data-w]');
+    if (!b) return;
+    cfg.w = parseInt(b.dataset.w, 10) || 640;
+    cfg.h = parseInt(b.dataset.h, 10) || 360;
+    document.querySelectorAll('#ratio-grid .chip-btn').forEach(function (x) { x.classList.toggle('active', x === b); });
+    saveCfg();
+    applyBoxDimensions();
+  });
+
+  document.getElementById('inp-w').addEventListener('change', function () {
+    cfg.w = clamp(parseInt(this.value, 10) || 640, 180, 1920);
+    saveCfg(); applyBoxDimensions();
+  });
+  document.getElementById('inp-h').addEventListener('change', function () {
+    cfg.h = clamp(parseInt(this.value, 10) || 360, 120, 1080);
+    saveCfg(); applyBoxDimensions();
+  });
+
+  document.getElementById('corner-grid').addEventListener('click', function (e) {
+    var b = e.target.closest('.chip-btn[data-corner]');
+    if (!b) return;
+    cfg.corner = b.dataset.corner;
+    syncInputs(); saveCfg(); renderFrame();
+  });
+
+  document.getElementById('cfg-thick').addEventListener('input', function () {
+    cfg.thick = parseFloat(this.value);
+    document.getElementById('lbl-thick').textContent = cfg.thick + 'px';
+    saveCfg(); renderFrame();
+  });
+  document.getElementById('cfg-corner-size').addEventListener('input', function () {
+    cfg.cornerSize = parseInt(this.value, 10);
+    document.getElementById('lbl-corner-size').textContent = cfg.cornerSize + 'px';
+    saveCfg(); renderFrame();
+  });
+  document.getElementById('cfg-glow').addEventListener('input', function () {
+    cfg.glow = parseInt(this.value, 10);
+    document.getElementById('lbl-glow').textContent = cfg.glow + '%';
+    saveCfg(); renderFrame();
+  });
+  document.getElementById('cfg-c1').addEventListener('input', function () { cfg.c1 = this.value; saveCfg(); renderFrame(); });
+  document.getElementById('cfg-c2').addEventListener('input', function () { cfg.c2 = this.value; saveCfg(); renderFrame(); });
+  document.getElementById('cfg-live').addEventListener('change', function () { cfg.showLive = this.checked; saveCfg(); renderFrame(); });
+  document.getElementById('cfg-play').addEventListener('change', function () { cfg.showPlay = this.checked; saveCfg(); renderFrame(); });
+  document.getElementById('cfg-bar').addEventListener('change', function () { cfg.showBar = this.checked; saveCfg(); renderFrame(); });
+  document.getElementById('cfg-brackets').addEventListener('change', function () { cfg.showBrackets = this.checked; saveCfg(); renderFrame(); });
+  document.getElementById('cfg-bpm-sync').addEventListener('change', function () { cfg.bpmSync = this.checked; saveCfg(); renderFrame(); });
+  document.getElementById('cfg-tag').addEventListener('input', function () { cfg.tag = this.value; saveCfg(); renderFrame(); });
+  document.getElementById('cfg-hide-ph').addEventListener('change', function () {
+    cfg.hidePh = this.checked; phEl.classList.toggle('hidden-bg', cfg.hidePh); saveCfg();
+  });
+
+  // Export Standalone Vector SVG (at current stretched W x H)
+  document.getElementById('btn-export-svg').addEventListener('click', function () {
+    var W = Math.round(camBoxEl.getBoundingClientRect().width || cfg.w);
+    var H = Math.round(camBoxEl.getBoundingClientRect().height || cfg.h);
+    var svgDoc = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">\n' +
+      buildFrameSvgMarkup(W, H, true) + '\n</svg>';
+    var blob = new Blob([svgDoc], { type: 'image/svg+xml;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'youtube-cam-frame-' + cfg.preset + '-' + W + 'x' + H + '.svg';
+    a.click();
+    showToast('已导出矢量 SVG (' + W + '×' + H + ')');
+  });
+
+  // Export High-DPI 2x Transparent PNG (exact current W x H ratio, clean alpha cutout)
+  document.getElementById('btn-export-png').addEventListener('click', function () {
+    var W = Math.round(camBoxEl.getBoundingClientRect().width || cfg.w);
+    var H = Math.round(camBoxEl.getBoundingClientRect().height || cfg.h);
+    var svgDoc = '<svg xmlns="http://www.w3.org/2000/svg" width="' + (W * 2) + '" height="' + (H * 2) + '" viewBox="0 0 ' + W + ' ' + H + '">' +
+      buildFrameSvgMarkup(W, H, true) + '</svg>';
+    var blob = new Blob([svgDoc], { type: 'image/svg+xml;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var img = new Image();
+    img.onload = function () {
+      var canvas = document.createElement('canvas');
+      canvas.width = W * 2;
+      canvas.height = H * 2;
+      var ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      URL.revokeObjectURL(url);
+      canvas.toBlob(function (pngBlob) {
+        if (!pngBlob) return;
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(pngBlob);
+        a.download = 'youtube-cam-frame-' + cfg.preset + '-' + W + 'x' + H + '.png';
+        a.click();
+        showToast('已导出 2× 超清透明 PNG (' + (W * 2) + '×' + (H * 2) + ')');
+      }, 'image/png');
+    };
+    img.src = url;
+  });
+
+  document.getElementById('btn-copy-obs').addEventListener('click', function () {
+    var q = new URLSearchParams();
+    q.set('obs', '1');
+    q.set('preset', cfg.preset);
+    q.set('corner', cfg.corner);
+    q.set('thick', String(cfg.thick));
+    q.set('r', String(cfg.cornerSize));
+    q.set('glow', String(cfg.glow));
+    q.set('c1', cfg.c1);
+    q.set('c2', cfg.c2);
+    if (!cfg.showLive) q.set('live', '0');
+    if (!cfg.showPlay) q.set('play', '0');
+    if (!cfg.showBar) q.set('bar', '0');
+    if (!cfg.showBrackets) q.set('brackets', '0');
+    if (cfg.bpmSync) q.set('bpmsync', '1');
+    q.set('tag', cfg.tag);
+    var finalUrl = location.href.split('?')[0] + '?' + q.toString();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(finalUrl).then(function () {
+        showToast('已复制 OBS 透明摄像头框 URL（请设浏览器源宽高为 ' + Math.round(cfg.w) + '×' + Math.round(cfg.h) + '）');
+      }).catch(function () { showToast(finalUrl); });
+    } else {
+      showToast(finalUrl);
+    }
+  });
+
+  // Optional live heart-rate accent sync via /ws + /heartrate
+  function startBpmListener() {
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+    try {
+      var wsProto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+      var ws = new WebSocket(wsProto + location.host + '/ws');
+      ws.onmessage = function (ev) {
+        try {
+          var d = JSON.parse(ev.data);
+          if (d && typeof d.bpm === 'number') {
+            liveBpm = d.bpm;
+            liveStale = d.stale === true || d.bpm <= 0;
+            if (cfg.bpmSync) renderFrame();
+          }
+        } catch (e) {}
+      };
+      ws.onclose = function () { setTimeout(startBpmListener, 5000); };
+    } catch (e) {}
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(renderFrame).observe(camBoxEl);
+  }
+  window.addEventListener('resize', renderFrame);
+
+  syncInputs();
+  applyBoxDimensions();
+  renderFrame();
+  startBpmListener();
+})();
+</script>
+</body>
+</html>

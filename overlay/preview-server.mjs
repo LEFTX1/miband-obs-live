@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HTML_PATH = path.join(__dirname, "index.html");
+const CAM_HTML_PATH = path.join(__dirname, "cam.html");
 const HISTORY_DIR = process.env.HISTORY_DIR ? path.resolve(process.env.HISTORY_DIR) : path.join(__dirname, "data");
 const HISTORY_FILE = path.join(HISTORY_DIR, "pulse-history.csv");
 const MAX_HISTORY_POINTS = 30000;
@@ -533,10 +534,21 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (url.pathname === "/cam" || url.pathname === "/cam.html") {
+    if (!fs.existsSync(CAM_HTML_PATH)) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("cam.html not found");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache, no-store, must-revalidate" });
+    res.end(req.method === "HEAD" ? "" : fs.readFileSync(CAM_HTML_PATH, "utf8"));
+    return;
+  }
+
   if (url.pathname === "/" || url.pathname === "/obs" || url.pathname === "/index.html") {
     let html = fs.readFileSync(HTML_PATH, "utf8");
     const host = req.headers.host || `127.0.0.1:${PORT}`;
-    const cfg = `<script>window.__PULSE_CONFIG__={host:"${host}",wsUrl:"ws://${host}/ws",sseUrl:"/events",pollUrl:"/heartrate",jsonpUrl:"/heartrate.js"};</script>`;
+    const cfg = `<script>window.__PULSE_CONFIG__={host:"${host}",wsUrl:"ws://${host}/ws",sseUrl:"/events",pollUrl:"/heartrate",jsonpUrl:"/heartrate.js",camUrl:"/cam"};</script>`;
     html = html.replace("<!--PULSE_CONFIG-->", cfg);
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache, no-store, must-revalidate" });
     res.end(html);

@@ -365,10 +365,17 @@
   #status-dot.connecting { background: #f59e0b; }
   #status-dot.demo { background: #38bdf8; }
 
-  #gear-btn {
+  #top-actions {
     position: fixed;
     top: 10px;
     right: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    z-index: 1000;
+  }
+
+  #gear-btn {
     width: 36px;
     height: 36px;
     border-radius: 50%;
@@ -377,17 +384,19 @@
     color: #ffffff;
     font-size: 17px;
     cursor: pointer;
-    z-index: 1000;
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
     transition: transform 0.2s, opacity 0.2s;
   }
 
   #gear-btn:hover { transform: rotate(45deg); }
 
+  body.obs-clean #top-actions,
   body.obs-clean #gear-btn,
   body.obs-clean #history-btn,
+  body.obs-clean #cam-btn,
   body.obs-clean #history-modal,
   body.obs-clean #status-pill {
     opacity: 0;
@@ -395,10 +404,31 @@
     display: none !important;
   }
 
+  #cam-btn {
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 0, 51, 0.42);
+    background: rgba(18, 16, 28, 0.90);
+    color: #ffe4e6;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    display: none;
+    align-items: center;
+    gap: 6px;
+    backdrop-filter: blur(8px);
+    transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+  }
+
+  #cam-btn:hover {
+    border-color: #ff2a55;
+    background: rgba(34, 15, 28, 0.96);
+    box-shadow: 0 0 14px rgba(255, 0, 51, 0.28);
+  }
+
   #history-btn {
-    position: fixed;
-    top: 10px;
-    right: 54px;
     height: 36px;
     padding: 0 12px;
     border-radius: 999px;
@@ -408,7 +438,6 @@
     font-size: 12px;
     font-weight: 700;
     cursor: pointer;
-    z-index: 1000;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -858,8 +887,11 @@
     <span id="status-text">连接中...</span>
   </div>
 
-  <button id="history-btn" title="查看本地持久化心率曲线与时间线">📈 心率时间线</button>
-  <button id="gear-btn" title="自定义叠加样式 (OBS 交互模式可点击)">⚙</button>
+  <div id="top-actions">
+    <a id="cam-btn" href="/cam" target="_blank" rel="noopener" title="打开 YouTube 游戏主播自适应摄像头框工作台">📷 摄像头框</a>
+    <button id="history-btn" title="查看本地持久化心率曲线与时间线">📈 心率时间线</button>
+    <button id="gear-btn" title="自定义叠加样式 (OBS 交互模式可点击)">⚙</button>
+  </div>
 
   <div id="history-modal">
     <div class="hist-card">
@@ -1631,6 +1663,14 @@
   // Interactive Customizer Panel wiring
   var panelEl = document.getElementById('panel');
   var gearBtn = document.getElementById('gear-btn');
+  var camBtnEl = document.getElementById('cam-btn');
+  if (camBtnEl && !document.body.classList.contains('obs-clean')) {
+    var runtimeCamUrl = (window.__PULSE_CONFIG__ && window.__PULSE_CONFIG__.camUrl) || '';
+    if (runtimeCamUrl || location.port === '3030') {
+      camBtnEl.href = runtimeCamUrl || '/cam';
+      camBtnEl.style.display = 'inline-flex';
+    }
+  }
   var cfgHost = document.getElementById('cfg-host');
   var cfgDemo = document.getElementById('cfg-demo');
   var cfgFit = document.getElementById('cfg-fit');
