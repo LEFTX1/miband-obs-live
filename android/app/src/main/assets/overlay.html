@@ -362,10 +362,188 @@
   #gear-btn:hover { transform: rotate(45deg); }
 
   body.obs-clean #gear-btn,
+  body.obs-clean #history-btn,
+  body.obs-clean #history-modal,
   body.obs-clean #status-pill {
     opacity: 0;
     pointer-events: none;
+    display: none !important;
   }
+
+  #history-btn {
+    position: fixed;
+    top: 10px;
+    right: 54px;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    background: rgba(15, 20, 30, 0.88);
+    color: #e0f2fe;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    z-index: 1000;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    backdrop-filter: blur(8px);
+    transition: border-color 0.2s, background 0.2s;
+  }
+
+  #history-btn:hover {
+    border-color: #38bdf8;
+    background: rgba(18, 28, 44, 0.96);
+  }
+
+  #history-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    background: rgba(6, 9, 16, 0.78);
+    backdrop-filter: blur(8px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+  }
+
+  #history-modal.open { display: flex; }
+
+  .hist-card {
+    width: min(880px, 100%);
+    max-height: 92vh;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: rgba(15, 20, 32, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 18px;
+    padding: 16px 18px;
+    color: #e2e8f0;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    overflow-y: auto;
+  }
+
+  .hist-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .hist-title { font-size: 16px; font-weight: 800; color: #f8fafc; }
+  .hist-sub { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+  .hist-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .h-btn {
+    padding: 6px 11px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .h-btn.active {
+    background: rgba(56, 189, 248, 0.2);
+    border-color: #38bdf8;
+    color: #7dd3fc;
+  }
+
+  .h-btn.danger {
+    border-color: rgba(255, 70, 85, 0.4);
+    color: #fda4af;
+  }
+
+  .hist-ranges { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  .hist-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .hist-stat {
+    background: rgba(7, 10, 18, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    padding: 8px 10px;
+  }
+
+  .hist-stat-lbl { font-size: 10px; color: #94a3b8; }
+  .hist-stat-val { font-size: 19px; font-weight: 900; font-family: var(--font-mono); margin-top: 2px; }
+
+  .hist-ratio-bar {
+    height: 8px;
+    border-radius: 999px;
+    overflow: hidden;
+    display: flex;
+    background: rgba(7, 10, 18, 0.8);
+  }
+
+  .hist-ratio-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    margin-top: 4px;
+  }
+
+  .hist-chart-box {
+    background: rgba(7, 10, 18, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 14px;
+    padding: 10px 12px 8px;
+    position: relative;
+  }
+
+  .hist-hover-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: #94a3b8;
+    margin-bottom: 6px;
+  }
+
+  #hist-svg {
+    width: 100%;
+    height: 210px;
+    display: block;
+    cursor: crosshair;
+  }
+
+  .hist-events {
+    background: rgba(7, 10, 18, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 10px 12px;
+    max-height: 210px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .hist-ev {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 12px;
+  }
+
+  .hist-ev:hover { background: rgba(255, 255, 255, 0.06); }
+  .hist-ev-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .hist-ev-ts { font-family: var(--font-mono); font-size: 11px; color: #94a3b8; }
+  .hist-ev-title { flex: 1; font-weight: 600; color: #f1f5f9; }
+  .hist-ev-bpm { font-family: var(--font-mono); font-weight: 800; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); }
 
   body.obs-clean:hover #gear-btn {
     opacity: 0.85;
@@ -767,7 +945,63 @@
     <span id="status-text">连接中...</span>
   </div>
 
+  <button id="history-btn" title="查看本地持久化心率曲线与时间线">📈 心率时间线</button>
   <button id="gear-btn" title="自定义叠加样式 (OBS 交互模式可点击)">⚙</button>
+
+  <div id="history-modal">
+    <div class="hist-card">
+      <div class="hist-head">
+        <div>
+          <div class="hist-title">持续心率曲线 & 时间线（本地持久化）</div>
+          <div class="hist-sub" id="hist-sub">正在加载本地记录...</div>
+        </div>
+        <div class="hist-actions">
+          <button type="button" class="h-btn" id="btn-hist-refresh">刷新</button>
+          <button type="button" class="h-btn" id="btn-hist-export">导出 CSV</button>
+          <button type="button" class="h-btn danger" id="btn-hist-clear">清空</button>
+          <button type="button" class="h-btn active" id="btn-hist-close">关闭</button>
+        </div>
+      </div>
+
+      <div class="hist-ranges" id="hist-ranges">
+        <button type="button" class="h-btn" data-range="10m">10分钟</button>
+        <button type="button" class="h-btn" data-range="30m">30分钟</button>
+        <button type="button" class="h-btn" data-range="1h">1小时</button>
+        <button type="button" class="h-btn" data-range="6h">6小时</button>
+        <button type="button" class="h-btn active" data-range="all">全部</button>
+      </div>
+
+      <div class="hist-stats">
+        <div class="hist-stat"><div class="hist-stat-lbl" id="hs-min-lbl">最低 MIN</div><div class="hist-stat-val" id="hs-min" style="color:#38bdf8">--</div></div>
+        <div class="hist-stat"><div class="hist-stat-lbl">平均 AVG</div><div class="hist-stat-val" id="hs-avg" style="color:#e879f9">--</div></div>
+        <div class="hist-stat"><div class="hist-stat-lbl" id="hs-max-lbl">峰值 MAX</div><div class="hist-stat-val" id="hs-max" style="color:#ff4655">--</div></div>
+        <div class="hist-stat"><div class="hist-stat-lbl">采集点数</div><div class="hist-stat-val" id="hs-cnt" style="color:#e2e8f0">0</div></div>
+      </div>
+
+      <div>
+        <div class="hist-ratio-bar">
+          <div id="hr-bar-low" style="width:0%;background:#38bdf8"></div>
+          <div id="hr-bar-mid" style="width:0%;background:#e879f9"></div>
+          <div id="hr-bar-high" style="width:0%;background:#ff4655"></div>
+        </div>
+        <div class="hist-ratio-labels">
+          <span id="hr-lbl-low" style="color:#38bdf8">冷静 &lt;100: 0%</span>
+          <span id="hr-lbl-mid" style="color:#e879f9">对枪 100-134: 0%</span>
+          <span id="hr-lbl-high" style="color:#ff4655">爆表 135+: 0%</span>
+        </div>
+      </div>
+
+      <div class="hist-chart-box">
+        <div class="hist-hover-bar">
+          <span id="hist-hover-info">在下方曲线移动鼠标或点击时间线节点可查看精确时间与心率</span>
+          <span id="hist-range-span">--</span>
+        </div>
+        <svg id="hist-svg" viewBox="0 0 760 220" preserveAspectRatio="none"></svg>
+      </div>
+
+      <div class="hist-events" id="hist-events"></div>
+    </div>
+  </div>
 
   <div id="panel">
     <div class="p-title">主题风格</div>
@@ -1074,6 +1308,9 @@
       bpmValEl.textContent = String(rawBpm);
       var pct = clamp((rawBpm - 40) / 160, 0.05, 1);
       ringArcEl.setAttribute('stroke-dashoffset', (282.74 * (1 - pct)).toFixed(1));
+      if (!data.mock && !settings.demo && !params.get('bpm')) {
+        recordLocalHistorySample(state.lastUpdateMs, rawBpm);
+      }
     } else {
       bpmValEl.textContent = '--';
       ringArcEl.setAttribute('stroke-dashoffset', '220');
@@ -1657,6 +1894,276 @@
   window.addEventListener('resize', updateVectorScale);
   if (document.fonts && document.fonts.ready) {
     document.fonts.ready.then(updateVectorScale);
+  }
+
+  // Local persistent browser history backup + SVG Curve & Timeline Viewer
+  var HIST_STORAGE_KEY = 'miband_pulse_hist_v1';
+  var MAX_BROWSER_HIST = 3600;
+  var localHistCache = [];
+  try {
+    var savedHist = JSON.parse(localStorage.getItem(HIST_STORAGE_KEY) || '[]');
+    if (Array.isArray(savedHist)) {
+      localHistCache = savedHist.filter(function (x) { return Array.isArray(x) && x.length >= 2 && x[0] > 0 && x[1] > 0; });
+    }
+  } catch (e) {}
+  var localHistDirtyCount = 0;
+
+  function recordLocalHistorySample(ts, bpm) {
+    localHistCache.push([ts, bpm]);
+    if (localHistCache.length > MAX_BROWSER_HIST) {
+      localHistCache.splice(0, localHistCache.length - MAX_BROWSER_HIST);
+    }
+    localHistDirtyCount++;
+    if (localHistDirtyCount >= 5) {
+      localHistDirtyCount = 0;
+      try { localStorage.setItem(HIST_STORAGE_KEY, JSON.stringify(localHistCache)); } catch (e) {}
+    }
+  }
+
+  var histModalEl = document.getElementById('history-modal');
+  var histBtnEl = document.getElementById('history-btn');
+  var histSvgEl = document.getElementById('hist-svg');
+  var histEventsEl = document.getElementById('hist-events');
+  var histHoverEl = document.getElementById('hist-hover-info');
+  var histRange = 'all';
+  var histActivePts = [];
+  var histTimer = null;
+
+  function fmtTime(ts) {
+    if (!ts) return '--:--:--';
+    var d = new Date(ts);
+    function p2(n) { return (n < 10 ? '0' : '') + n; }
+    return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds());
+  }
+
+  function tierColorHex(bpm) {
+    if (bpm >= 135) return '#ff4655';
+    if (bpm >= 100) return '#e879f9';
+    return '#38bdf8';
+  }
+
+  function tierLabelText(bpm) {
+    if (bpm >= 135) return '高能爆表';
+    if (bpm >= 100) return '对枪升温';
+    return '冷静';
+  }
+
+  function buildBrowserFallbackPayload(rangeKey) {
+    var now = Date.now();
+    var map = { '10m': 600000, '30m': 1800000, '1h': 3600000, '6h': 21600000 };
+    var win = map[rangeKey] || null;
+    var pts = localHistCache
+      .filter(function (x) { return !win || x[0] >= now - win; })
+      .map(function (x) { return { ts: x[0], bpm: x[1] }; });
+    if (pts.length === 0) {
+      return { ok: true, summary: { count: 0, minBpm: 0, maxBpm: 0, avgBpm: 0, lowPct: 0, midPct: 0, highPct: 0 }, points: [], events: [] };
+    }
+    var minB = 999, minT = 0, maxB = -1, maxT = 0, sum = 0, low = 0, mid = 0, high = 0;
+    pts.forEach(function (p) {
+      sum += p.bpm;
+      if (p.bpm < minB) { minB = p.bpm; minT = p.ts; }
+      if (p.bpm > maxB) { maxB = p.bpm; maxT = p.ts; }
+      if (p.bpm >= 135) high++; else if (p.bpm >= 100) mid++; else low++;
+    });
+    var lowPct = Math.round((low * 100) / pts.length);
+    var midPct = Math.round((mid * 100) / pts.length);
+    var highPct = Math.max(0, 100 - lowPct - midPct);
+    var events = [
+      { ts: pts[0].ts, bpm: pts[0].bpm, title: '开始采集' },
+      { ts: maxT, bpm: maxB, title: '时段最高峰值' },
+      { ts: pts[pts.length - 1].ts, bpm: pts[pts.length - 1].bpm, title: '最新心率' }
+    ].sort(function (a, b) { return b.ts - a.ts; });
+    return {
+      ok: true,
+      summary: { count: pts.length, minBpm: minB, minTs: minT, maxBpm: maxB, maxTs: maxT, avgBpm: Math.round(sum / pts.length), firstTs: pts[0].ts, lastTs: pts[pts.length - 1].ts, lowPct: lowPct, midPct: midPct, highPct: highPct },
+      points: pts,
+      events: events
+    };
+  }
+
+  function renderHistorySvg(pts, selectedIdx) {
+    histActivePts = pts || [];
+    var W = 760, H = 220, PL = 36, PR = 12, PT = 14, PB = 24;
+    var CW = W - PL - PR, CH = H - PT - PB;
+    if (!pts || pts.length < 2) {
+      histSvgEl.innerHTML = '<text x="380" y="110" fill="#64748b" font-size="13" text-anchor="middle">' +
+        (pts && pts.length === 1 ? (fmtTime(pts[0].ts) + ' · ' + pts[0].bpm + ' BPM（采集 2 帧后绘制曲线）') : '暂无本地历史数据，连上手环后将自动记录') + '</text>';
+      return;
+    }
+    var minB = 999, maxB = -1;
+    pts.forEach(function (p) { if (p.bpm < minB) minB = p.bpm; if (p.bpm > maxB) maxB = p.bpm; });
+    minB = Math.max(35, Math.min(minB - 6, 55));
+    maxB = Math.min(220, Math.max(maxB + 8, 145));
+    var spanB = Math.max(20, maxB - minB);
+    var t0 = pts[0].ts, tSpan = Math.max(1, pts[pts.length - 1].ts - t0);
+    function xOf(i) { return PL + (pts[pts.length - 1].ts > t0 ? ((pts[i].ts - t0) / tSpan) * CW : (i / (pts.length - 1)) * CW); }
+    function yOf(b) { return PT + CH - ((b - minB) / spanB) * CH; }
+
+    var out = [];
+    out.push('<defs><linearGradient id="histAreaG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#e879f9" stop-opacity="0.28"/><stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02"/></linearGradient></defs>');
+    [100, 135].forEach(function (th) {
+      if (th >= minB && th <= maxB) {
+        var yy = yOf(th).toFixed(1);
+        var c = th === 135 ? 'rgba(255,70,85,0.45)' : 'rgba(56,189,248,0.35)';
+        out.push('<line x1="' + PL + '" y1="' + yy + '" x2="' + (W - PR) + '" y2="' + yy + '" stroke="' + c + '" stroke-width="1" stroke-dasharray="5 5"/>');
+        out.push('<text x="4" y="' + (Number(yy) + 3) + '" fill="' + c + '" font-size="10" font-family="monospace">' + th + '</text>');
+      }
+    });
+    out.push('<text x="4" y="' + (PT + 8) + '" fill="#64748b" font-size="10" font-family="monospace">' + maxB + '</text>');
+    out.push('<text x="4" y="' + (H - PB) + '" fill="#64748b" font-size="10" font-family="monospace">' + minB + '</text>');
+
+    var areaD = 'M' + xOf(0).toFixed(1) + ',' + (PT + CH);
+    for (var i = 0; i < pts.length; i++) areaD += ' L' + xOf(i).toFixed(1) + ',' + yOf(pts[i].bpm).toFixed(1);
+    areaD += ' L' + xOf(pts.length - 1).toFixed(1) + ',' + (PT + CH) + ' Z';
+    out.push('<path d="' + areaD + '" fill="url(#histAreaG)"/>');
+
+    for (var j = 1; j < pts.length; j++) {
+      var col = tierColorHex(Math.max(pts[j - 1].bpm, pts[j].bpm));
+      out.push('<line x1="' + xOf(j - 1).toFixed(1) + '" y1="' + yOf(pts[j - 1].bpm).toFixed(1) + '" x2="' + xOf(j).toFixed(1) + '" y2="' + yOf(pts[j].bpm).toFixed(1) + '" stroke="' + col + '" stroke-width="2.2" stroke-linecap="round"/>');
+    }
+
+    var ticks = [0, Math.floor(pts.length / 2), pts.length - 1];
+    ticks.forEach(function (idx) {
+      var anchor = idx === 0 ? 'start' : (idx === pts.length - 1 ? 'end' : 'middle');
+      out.push('<text x="' + xOf(idx).toFixed(1) + '" y="' + (H - 5) + '" fill="#64748b" font-size="10" font-family="monospace" text-anchor="' + anchor + '">' + fmtTime(pts[idx].ts) + '</text>');
+    });
+
+    if (typeof selectedIdx === 'number' && pts[selectedIdx]) {
+      var sx = xOf(selectedIdx).toFixed(1), sy = yOf(pts[selectedIdx].bpm).toFixed(1);
+      var sc = tierColorHex(pts[selectedIdx].bpm);
+      out.push('<line x1="' + sx + '" y1="' + PT + '" x2="' + sx + '" y2="' + (PT + CH) + '" stroke="rgba(255,255,255,0.55)" stroke-width="1"/>');
+      out.push('<circle cx="' + sx + '" cy="' + sy + '" r="7" fill="' + sc + '" fill-opacity="0.35"/>');
+      out.push('<circle cx="' + sx + '" cy="' + sy + '" r="3.6" fill="#ffffff"/>');
+      histHoverEl.textContent = fmtTime(pts[selectedIdx].ts) + ' · ' + pts[selectedIdx].bpm + ' BPM (' + tierLabelText(pts[selectedIdx].bpm) + ')';
+      histHoverEl.style.color = sc;
+    }
+    histSvgEl.innerHTML = out.join('');
+  }
+
+  function renderHistoryDashboard(payload) {
+    var s = (payload && payload.summary) || { count: 0 };
+    var pts = (payload && payload.points) || [];
+    var evs = (payload && payload.events) || [];
+    document.getElementById('hs-min').textContent = s.count > 0 ? String(s.minBpm) : '--';
+    document.getElementById('hs-min-lbl').textContent = s.minTs ? ('最低 ' + fmtTime(s.minTs)) : '最低 MIN';
+    document.getElementById('hs-avg').textContent = s.count > 0 ? String(s.avgBpm) : '--';
+    document.getElementById('hs-max').textContent = s.count > 0 ? String(s.maxBpm) : '--';
+    document.getElementById('hs-max-lbl').textContent = s.maxTs ? ('峰值 ' + fmtTime(s.maxTs)) : '峰值 MAX';
+    document.getElementById('hs-cnt').textContent = String(s.count || 0);
+    document.getElementById('hr-bar-low').style.width = (s.lowPct || 0) + '%';
+    document.getElementById('hr-bar-mid').style.width = (s.midPct || 0) + '%';
+    document.getElementById('hr-bar-high').style.width = (s.highPct || 0) + '%';
+    document.getElementById('hr-lbl-low').textContent = '冷静 <100: ' + (s.lowPct || 0) + '%';
+    document.getElementById('hr-lbl-mid').textContent = '对枪 100-134: ' + (s.midPct || 0) + '%';
+    document.getElementById('hr-lbl-high').textContent = '爆表 135+: ' + (s.highPct || 0) + '%';
+    document.getElementById('hist-range-span').textContent = s.count > 0 ? (fmtTime(s.firstTs) + ' ~ ' + fmtTime(s.lastTs)) : '--';
+    document.getElementById('hist-sub').textContent = s.count > 0
+      ? ('已持久化 ' + s.count + ' 帧样本 · 点击时间线事件可精确定位曲线')
+      : '等待心率信号写入本地持久化历史...';
+    renderHistorySvg(pts, null);
+
+    histEventsEl.innerHTML = '';
+    if (evs.length === 0) {
+      histEventsEl.innerHTML = '<div style="color:#64748b;font-size:12px;text-align:center;padding:12px;">暂无时间线节点</div>';
+      return;
+    }
+    evs.forEach(function (ev) {
+      var row = document.createElement('div');
+      row.className = 'hist-ev';
+      var c = tierColorHex(ev.bpm);
+      row.innerHTML = '<span class="hist-ev-dot" style="background:' + c + '"></span>' +
+        '<span class="hist-ev-ts">' + fmtTime(ev.ts) + '</span>' +
+        '<span class="hist-ev-title">' + ev.title + '</span>' +
+        '<span class="hist-ev-bpm" style="color:' + c + '">' + ev.bpm + ' BPM</span>';
+      row.addEventListener('click', function () {
+        if (!histActivePts.length) return;
+        var best = 0, bestDiff = Infinity;
+        histActivePts.forEach(function (p, i) {
+          var d = Math.abs(p.ts - ev.ts);
+          if (d < bestDiff) { bestDiff = d; best = i; }
+        });
+        renderHistorySvg(histActivePts, best);
+      });
+      histEventsEl.appendChild(row);
+    });
+  }
+
+  function loadAndRenderHistory() {
+    var ep = resolveEndpoints();
+    var url = ep.pollUrl.replace(/\/heartrate$/, '/api/history') + '?range=' + encodeURIComponent(histRange) + '&_=' + Date.now();
+    fetch(url, { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (data) {
+        if (data && data.summary && data.summary.count > 0) renderHistoryDashboard(data);
+        else renderHistoryDashboard(buildBrowserFallbackPayload(histRange));
+      })
+      .catch(function () {
+        renderHistoryDashboard(buildBrowserFallbackPayload(histRange));
+      });
+  }
+
+  function openHistoryModal() {
+    histModalEl.classList.add('open');
+    loadAndRenderHistory();
+    clearInterval(histTimer);
+    histTimer = setInterval(loadAndRenderHistory, 3000);
+  }
+
+  function closeHistoryModal() {
+    histModalEl.classList.remove('open');
+    clearInterval(histTimer);
+    histTimer = null;
+  }
+
+  histBtnEl.addEventListener('click', openHistoryModal);
+  document.getElementById('btn-hist-close').addEventListener('click', closeHistoryModal);
+  document.getElementById('btn-hist-refresh').addEventListener('click', loadAndRenderHistory);
+  histModalEl.addEventListener('click', function (e) { if (e.target === histModalEl) closeHistoryModal(); });
+  document.querySelectorAll('#hist-ranges .h-btn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      histRange = b.dataset.range || 'all';
+      document.querySelectorAll('#hist-ranges .h-btn').forEach(function (x) { x.classList.toggle('active', x === b); });
+      loadAndRenderHistory();
+    });
+  });
+  document.getElementById('btn-hist-clear').addEventListener('click', function () {
+    localHistCache = [];
+    try { localStorage.removeItem(HIST_STORAGE_KEY); } catch (e) {}
+    var ep = resolveEndpoints();
+    var clrUrl = ep.pollUrl.replace(/\/heartrate$/, '/api/history/clear');
+    fetch(clrUrl, { method: 'POST' }).catch(function () {}).finally(loadAndRenderHistory);
+  });
+  document.getElementById('btn-hist-export').addEventListener('click', function () {
+    var rows = ['timestamp,time_str,bpm,tier'];
+    histActivePts.forEach(function (p) {
+      rows.push(p.ts + ',' + fmtTime(p.ts) + ',' + p.bpm + ',' + tierLabelText(p.bpm));
+    });
+    var blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'miband-heartrate-' + histRange + '.csv';
+    a.click();
+  });
+  histSvgEl.addEventListener('mousemove', function (e) {
+    if (histActivePts.length < 2) return;
+    var rect = histSvgEl.getBoundingClientRect();
+    var xSvg = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 760;
+    var frac = clamp((xSvg - 36) / (760 - 36 - 12), 0, 1);
+    var t0 = histActivePts[0].ts, t1 = histActivePts[histActivePts.length - 1].ts;
+    var targetTs = t0 + frac * (t1 - t0);
+    var best = 0, bestD = Infinity;
+    for (var i = 0; i < histActivePts.length; i++) {
+      var d = Math.abs(histActivePts[i].ts - targetTs);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    renderHistorySvg(histActivePts, best);
+  });
+
+  window.addEventListener('beforeunload', function () {
+    try { localStorage.setItem(HIST_STORAGE_KEY, JSON.stringify(localHistCache)); } catch (e) {}
+  });
+  if (params.get('history') === '1' && !isObs) {
+    setTimeout(openHistoryModal, 250);
   }
   syncPanelInputs();
   applyThemeAndStyles();

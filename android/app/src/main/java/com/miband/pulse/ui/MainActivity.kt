@@ -33,6 +33,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -95,6 +97,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -102,10 +105,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.miband.pulse.model.BleConnectionState
+import com.miband.pulse.model.HeartRateHistoryPoint
+import com.miband.pulse.model.HeartRateHistorySummary
+import com.miband.pulse.model.HeartRateTier
+import com.miband.pulse.model.HeartRateTimelineEvent
 import com.miband.pulse.model.OverlayStyle
 import com.miband.pulse.model.PcRelayStatus
+import com.miband.pulse.model.PulseHistoryStore
 import com.miband.pulse.model.PulseLogEntry
 import com.miband.pulse.model.PulseSnapshot
 import com.miband.pulse.model.PulseStats
@@ -345,6 +355,7 @@ private fun PulseScreen(
     val devices by service.bleManager.scannedDevices.collectAsState()
     val stats by service.bleManager.stats.collectAsState()
     val history by service.bleManager.history.collectAsState()
+    val persistedHistory by service.historyStore.points.collectAsState()
     val logs by service.bleManager.logs.collectAsState()
     val filterHrs by service.bleManager.filterByHrs.collectAsState()
     val boundAddr by service.bleManager.boundDeviceAddress.collectAsState()
@@ -370,6 +381,8 @@ private fun PulseScreen(
 
     var obsCleanMode by remember { mutableStateOf(true) }
     var showLogs by remember { mutableStateOf(false) }
+    var historyRangeKey by remember { mutableStateOf("all") }
+    var showHistoryDialog by remember { mutableStateOf(false) }
 
     val activeBpm = if (!snapshot.stale && snapshot.bpm > 0) snapshot.bpm else 0
     val targetZoneColor = zoneColorFor(activeBpm)
@@ -431,7 +444,18 @@ private fun PulseScreen(
                     snapshot = snapshot,
                     stats = stats,
                     history = history,
-                    zoneColor = animatedZoneColor
+                    persistedCount = persistedHistory.size,
+                    zoneColor = animatedZoneColor,
+                    onOpenHistory = { showHistoryDialog = true }
+                )
+            }
+
+            item {
+                HistoryTimelineCard(
+                    allPoints = persistedHistory,
+                    rangeKey = historyRangeKey,
+                    onSelectRange = { historyRangeKey = it },
+                    onExpandTimeline = { showHistoryDialog = true }
                 )
             }
 
@@ -614,10 +638,23 @@ private fun PulseScreen(
                 }
             },
             onFallbackDownload = {
-                if (activeManifest.fallbackPageUrl.isNotBlank()) {
+                    if (activeManifest.fallbackPageUrl.isNotBlank()) {
                     AppUpdater.openFallbackDownloadPage(context, activeManifest.fallbackPageUrl)
                 }
             }
+        )
+    }
+
+    if (showHistoryDialog) {
+        HistoryTimelineDialog(
+            allPoints = persistedHistory,
+            rangeKey = historyRangeKey,
+            onSelectRange = { historyRangeKey = it },
+            onClearHistory = {
+                service.historyStore.clear()
+                Toast.makeText(context, "已清空本地持久化的心率曲线记录", Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { showHistoryDialog = false }
         )
     }
 }
@@ -896,7 +933,9 @@ private fun HeartRateHeroCard(
     snapshot: PulseSnapshot,
     stats: PulseStats,
     history: List<Int>,
-    zoneColor: Color
+    persistedCount: Int,
+    zoneColor: Color,
+    onOpenHistory: () -> Unit
 ) {
     val activeBpm = if (!snapshot.stale && snapshot.bpm > 0) snapshot.bpm else 0
     val zoneName = when {
@@ -1145,6 +1184,7 @@ private fun HeartRateHeroCard(
                     .clip(RoundedCornerShape(14.dp))
                     .background(PulsePalette.Well)
                     .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
+                    .clickable(onClick = onOpenHistory)
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Row(
@@ -1160,10 +1200,12 @@ private fun HeartRateHeroCard(
                         color = PulsePalette.TextMuted
                     )
                     Text(
-                        if (stats.sampleCount > 0) "已采集 ${stats.sampleCount} 帧" else "等待波形",
+                        if (persistedCount > 0) "已持久化 $persistedCount 帧 · 查看时间线 >"
+                        else if (stats.sampleCount > 0) "已采集 ${stats.sampleCount} 帧"
+                        else "等待波形",
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
-                        color = PulsePalette.TextMuted
+                        color = if (persistedCount > 0) PulsePalette.Cyan else PulsePalette.TextMuted
                     )
                 }
                 Spacer(Modifier.height(6.dp))
@@ -2373,4 +2415,619 @@ private fun copyToClipboard(context: Context, label: String, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText(label, text))
     Toast.makeText(context, "已复制$label", Toast.LENGTH_SHORT).show()
+}
+
+private val HISTORY_RANGES = listOf(
+    "10m" to "10分钟",
+    "30m" to "30分钟",
+    "1h" to "1小时",
+    "all" to "全部"
+)
+
+private fun tierColor(tier: HeartRateTier): Color = when (tier) {
+    HeartRateTier.LOW -> PulsePalette.Cyan
+    HeartRateTier.MID -> Color(0xFFE879F9)
+    HeartRateTier.HIGH -> PulsePalette.Crimson
+}
+
+private fun tierBadgeLabel(tier: HeartRateTier): String = when (tier) {
+    HeartRateTier.LOW -> "冷静"
+    HeartRateTier.MID -> "对枪"
+    HeartRateTier.HIGH -> "爆表"
+}
+
+private fun formatClockHms(ts: Long): String {
+    if (ts <= 0L) return "--:--:--"
+    return SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(ts))
+}
+
+private fun formatDurationCompact(startTs: Long, endTs: Long): String {
+    if (startTs <= 0L || endTs <= startTs) return "0秒"
+    val sec = ((endTs - startTs) / 1000L).coerceAtLeast(1L)
+    val h = sec / 3600L
+    val m = (sec % 3600L) / 60L
+    val s = sec % 60L
+    return when {
+        h > 0 -> "${h}时${m}分"
+        m > 0 -> "${m}分${s}秒"
+        else -> "${s}秒"
+    }
+}
+
+@Composable
+private fun HistoryTimelineCard(
+    allPoints: List<HeartRateHistoryPoint>,
+    rangeKey: String,
+    onSelectRange: (String) -> Unit,
+    onExpandTimeline: () -> Unit
+) {
+    val filtered = remember(allPoints, rangeKey) {
+        PulseHistoryStore.filterByRange(allPoints, rangeKey)
+    }
+    val summary = remember(filtered) { PulseHistoryStore.summarize(filtered) }
+    val curvePoints = remember(filtered) { PulseHistoryStore.downsampleMinMax(filtered, maxOutputPoints = 220) }
+    val recentEvents = remember(filtered) { PulseHistoryStore.extractTimelineEvents(filtered, maxEvents = 4) }
+    var inspectedIdx by remember(curvePoints.size, rangeKey) { mutableStateOf<Int?>(null) }
+
+    GlassCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "持续心率曲线 & 时间线",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = PulsePalette.TextPrimary
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        StatusChip(
+                            label = if (allPoints.isNotEmpty()) "${allPoints.size} 帧" else "本地保存",
+                            color = PulsePalette.Cyan
+                        )
+                    }
+                    Text(
+                        if (summary.count > 0)
+                            "持久化保留 ${formatDurationCompact(summary.firstTs, summary.lastTs)} · 点击或滑动曲线看详情"
+                        else
+                            "连接手环后将自动本地持久化记录每一帧心率",
+                        fontSize = 11.sp,
+                        color = PulsePalette.TextMuted
+                    )
+                }
+                OutlinedButton(
+                    onClick = onExpandTimeline,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    border = BorderStroke(1.dp, PulsePalette.Cyan.copy(alpha = 0.45f))
+                ) {
+                    Text("时间线详情", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = PulsePalette.Cyan, maxLines = 1)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                HISTORY_RANGES.forEach { (key, label) ->
+                    val active = rangeKey == key
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (active) PulsePalette.Cyan.copy(alpha = 0.18f) else PulsePalette.Well)
+                            .border(
+                                1.dp,
+                                if (active) PulsePalette.Cyan.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.08f),
+                                RoundedCornerShape(10.dp)
+                            )
+                            .clickable { onSelectRange(key) }
+                            .padding(vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            label,
+                            fontSize = 11.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = if (active) PulsePalette.Cyan else PulsePalette.TextSecondary
+                        )
+                    }
+                }
+            }
+
+            if (summary.count > 0) {
+                val activePoint = inspectedIdx?.let { curvePoints.getOrNull(it) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (activePoint != null) {
+                        val t = HeartRateTier.fromBpm(activePoint.bpm)
+                        Text(
+                            "指针: ${formatClockHms(activePoint.ts)} · ${activePoint.bpm} BPM (${tierBadgeLabel(t)})",
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            color = tierColor(t)
+                        )
+                    } else {
+                        Text(
+                            "低 ${summary.minBpm} (${formatClockHms(summary.minTs).take(5)})  ·  均 ${summary.avgBpm}  ·  峰 ${summary.maxBpm} (${formatClockHms(summary.maxTs).take(5)})",
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = PulsePalette.TextSecondary
+                        )
+                    }
+                }
+
+                HistoryCurveCanvas(
+                    points = curvePoints,
+                    selectedIndex = inspectedIdx,
+                    onSelectIndex = { inspectedIdx = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(116.dp)
+                )
+
+                TierRatioBar(summary = summary)
+
+                if (recentEvents.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(PulsePalette.Well)
+                            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        recentEvents.forEachIndexed { idx, ev ->
+                            TimelineEventRow(
+                                event = ev,
+                                showConnector = idx != recentEvents.lastIndex,
+                                onClick = {
+                                    val nearest = curvePoints.indices.minByOrNull { kotlin.math.abs(curvePoints[it].ts - ev.ts) }
+                                    inspectedIdx = nearest
+                                }
+                            )
+                        }
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(74.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(PulsePalette.Well)
+                        .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "该时段暂无本地心率数据",
+                        fontSize = 12.sp,
+                        color = PulsePalette.TextMuted
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryCurveCanvas(
+    points: List<HeartRateHistoryPoint>,
+    selectedIndex: Int?,
+    onSelectIndex: (Int?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(PulsePalette.Well)
+            .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        if (points.size < 2) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    points.firstOrNull()?.let { "${formatClockHms(it.ts)} · ${it.bpm} BPM" } ?: "采集至少 2 帧后绘制曲线",
+                    fontSize = 11.sp,
+                    color = PulsePalette.TextMuted
+                )
+            }
+        } else {
+            val minRaw = points.minOf { it.bpm }
+            val maxRaw = points.maxOf { it.bpm }
+            val minBpm = minOf(minRaw - 6, 55).coerceAtLeast(35)
+            val maxBpm = maxOf(maxRaw + 8, 145).coerceAtMost(220)
+            val span = (maxBpm - minBpm).coerceAtLeast(20).toFloat()
+
+            Column(modifier = Modifier.fillMaxSize()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .pointerInput(points) {
+                            detectTapGestures { pos ->
+                                val frac = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                val idx = (frac * (points.size - 1)).roundToInt().coerceIn(0, points.lastIndex)
+                                onSelectIndex(idx)
+                            }
+                        }
+                        .pointerInput(points) {
+                            detectHorizontalDragGestures { change, _ ->
+                                change.consume()
+                                val frac = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                val idx = (frac * (points.size - 1)).roundToInt().coerceIn(0, points.lastIndex)
+                                onSelectIndex(idx)
+                            }
+                        }
+                ) {
+                    val w = size.width
+                    val h = size.height
+                    fun yFor(bpm: Int): Float = h - ((bpm - minBpm) / span) * (h * 0.86f) - h * 0.07f
+                    val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+
+                    if (100 in minBpm..maxBpm) {
+                        val y100 = yFor(100)
+                        drawLine(
+                            color = PulsePalette.Cyan.copy(alpha = 0.25f),
+                            start = Offset(0f, y100),
+                            end = Offset(w, y100),
+                            strokeWidth = 1.dp.toPx(),
+                            pathEffect = dash
+                        )
+                    }
+                    if (135 in minBpm..maxBpm) {
+                        val y135 = yFor(135)
+                        drawLine(
+                            color = PulsePalette.Crimson.copy(alpha = 0.30f),
+                            start = Offset(0f, y135),
+                            end = Offset(w, y135),
+                            strokeWidth = 1.dp.toPx(),
+                            pathEffect = dash
+                        )
+                    }
+
+                    val firstTs = points.first().ts
+                    val tsSpan = (points.last().ts - firstTs).coerceAtLeast(1L).toFloat()
+                    fun xFor(idx: Int): Float = if (points.last().ts > firstTs) {
+                        ((points[idx].ts - firstTs) / tsSpan) * w
+                    } else {
+                        (idx.toFloat() / (points.size - 1)) * w
+                    }
+
+                    val areaPath = Path()
+                    points.forEachIndexed { idx, p ->
+                        val x = xFor(idx)
+                        val y = yFor(p.bpm)
+                        if (idx == 0) {
+                            areaPath.moveTo(x, h)
+                            areaPath.lineTo(x, y)
+                        } else {
+                            areaPath.lineTo(x, y)
+                        }
+                        if (idx == points.lastIndex) {
+                            areaPath.lineTo(x, h)
+                            areaPath.close()
+                        }
+                    }
+                    drawPath(
+                        path = areaPath,
+                        brush = Brush.verticalGradient(
+                            listOf(Color(0xFFE879F9).copy(alpha = 0.24f), PulsePalette.Cyan.copy(alpha = 0.03f))
+                        )
+                    )
+
+                    for (i in 1 until points.size) {
+                        val p0 = points[i - 1]
+                        val p1 = points[i]
+                        val segColor = tierColor(HeartRateTier.fromBpm(maxOf(p0.bpm, p1.bpm)))
+                        drawLine(
+                            color = segColor,
+                            start = Offset(xFor(i - 1), yFor(p0.bpm)),
+                            end = Offset(xFor(i), yFor(p1.bpm)),
+                            strokeWidth = 2.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+
+                    val sel = selectedIndex?.coerceIn(0, points.lastIndex)
+                    if (sel != null) {
+                        val sx = xFor(sel)
+                        val sy = yFor(points[sel].bpm)
+                        val selColor = tierColor(HeartRateTier.fromBpm(points[sel].bpm))
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.5f),
+                            start = Offset(sx, 0f),
+                            end = Offset(sx, h),
+                            strokeWidth = 1.dp.toPx()
+                        )
+                        drawCircle(color = selColor.copy(alpha = 0.35f), radius = 8.dp.toPx(), center = Offset(sx, sy))
+                        drawCircle(color = Color.White, radius = 3.5.dp.toPx(), center = Offset(sx, sy))
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(formatClockHms(points.first().ts), fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = PulsePalette.TextMuted)
+                    Text("虚线 100 / 135", fontSize = 9.sp, color = PulsePalette.TextMuted)
+                    Text(formatClockHms(points.last().ts), fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = PulsePalette.TextMuted)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TierRatioBar(summary: HeartRateHistorySummary) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(7.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(PulsePalette.Well)
+        ) {
+            if (summary.lowPct > 0) {
+                Box(Modifier.weight(summary.lowPct.toFloat()).fillMaxSize().background(PulsePalette.Cyan))
+            }
+            if (summary.midPct > 0) {
+                Box(Modifier.weight(summary.midPct.toFloat()).fillMaxSize().background(Color(0xFFE879F9)))
+            }
+            if (summary.highPct > 0) {
+                Box(Modifier.weight(summary.highPct.toFloat()).fillMaxSize().background(PulsePalette.Crimson))
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("冷静 <100: ${summary.lowPct}%", fontSize = 10.sp, color = PulsePalette.Cyan)
+            Text("对枪 100+: ${summary.midPct}%", fontSize = 10.sp, color = Color(0xFFE879F9))
+            Text("爆表 135+: ${summary.highPct}%", fontSize = 10.sp, color = PulsePalette.Crimson)
+        }
+    }
+}
+
+@Composable
+private fun TimelineEventRow(
+    event: HeartRateTimelineEvent,
+    showConnector: Boolean,
+    onClick: () -> Unit
+) {
+    val color = tierColor(event.tier)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.width(18.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(color)
+            )
+            if (showConnector) {
+                Box(
+                    modifier = Modifier
+                        .width(1.5.dp)
+                        .height(14.dp)
+                        .background(Color.White.copy(alpha = 0.14f))
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = formatClockHms(event.ts),
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            color = PulsePalette.TextMuted
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = event.title,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = PulsePalette.TextPrimary,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        StatusChip(label = "${event.bpm} BPM", color = color)
+    }
+}
+
+@Composable
+private fun HistoryTimelineDialog(
+    allPoints: List<HeartRateHistoryPoint>,
+    rangeKey: String,
+    onSelectRange: (String) -> Unit,
+    onClearHistory: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val filtered = remember(allPoints, rangeKey) { PulseHistoryStore.filterByRange(allPoints, rangeKey) }
+    val summary = remember(filtered) { PulseHistoryStore.summarize(filtered) }
+    val curvePoints = remember(filtered) { PulseHistoryStore.downsampleMinMax(filtered, maxOutputPoints = 360) }
+    val events = remember(filtered) { PulseHistoryStore.extractTimelineEvents(filtered, maxEvents = 60) }
+    var inspectedIdx by remember(curvePoints.size, rangeKey) { mutableStateOf<Int?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = PulsePalette.CardTop,
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("心率曲线 & 完整时间线", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = PulsePalette.TextPrimary)
+                        Text(
+                            "共持久化 ${summary.count} 帧 · 时长 ${formatDurationCompact(summary.firstTs, summary.lastTs)}",
+                            fontSize = 11.sp,
+                            color = PulsePalette.TextMuted
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (allPoints.isNotEmpty()) {
+                            TextButton(onClick = { confirmClear = true }) {
+                                Text("清空", color = PulsePalette.Crimson, fontSize = 12.sp)
+                            }
+                        }
+                        TextButton(onClick = onDismiss) {
+                            Text("关闭", color = PulsePalette.Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HISTORY_RANGES.forEach { (key, label) ->
+                        val active = rangeKey == key
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) PulsePalette.Cyan.copy(alpha = 0.2f) else PulsePalette.Well)
+                                .border(1.dp, if (active) PulsePalette.Cyan else Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
+                                .clickable { onSelectRange(key) }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (active) PulsePalette.Cyan else PulsePalette.TextSecondary)
+                        }
+                    }
+                }
+
+                if (summary.count > 0) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatWell(
+                            label = "最低 ${formatClockHms(summary.minTs).take(5)}",
+                            value = "${summary.minBpm}",
+                            accent = PulsePalette.Cyan,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatWell(
+                            label = "平均 AVG",
+                            value = "${summary.avgBpm}",
+                            accent = Color(0xFFE879F9),
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatWell(
+                            label = "峰值 ${formatClockHms(summary.maxTs).take(5)}",
+                            value = "${summary.maxBpm}",
+                            accent = PulsePalette.Crimson,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    val activePt = inspectedIdx?.let { curvePoints.getOrNull(it) }
+                    Text(
+                        text = if (activePt != null) {
+                            val tier = HeartRateTier.fromBpm(activePt.bpm)
+                            "当前选中: ${formatClockHms(activePt.ts)} · ${activePt.bpm} BPM (${tierBadgeLabel(tier)})"
+                        } else {
+                            "左右滑动或点击下方曲线查看任意时刻心率，点击时间线事件可自动定位"
+                        },
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = activePt?.let { tierColor(HeartRateTier.fromBpm(it.bpm)) } ?: PulsePalette.TextMuted
+                    )
+
+                    HistoryCurveCanvas(
+                        points = curvePoints,
+                        selectedIndex = inspectedIdx,
+                        onSelectIndex = { inspectedIdx = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(160.dp)
+                    )
+
+                    TierRatioBar(summary = summary)
+
+                    Text("时间线事件记录 (${events.size})", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PulsePalette.TextSecondary)
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(PulsePalette.Well)
+                            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(events.size) { idx ->
+                            val ev = events[idx]
+                            TimelineEventRow(
+                                event = ev,
+                                showConnector = idx != events.lastIndex,
+                                onClick = {
+                                    inspectedIdx = curvePoints.indices.minByOrNull { kotlin.math.abs(curvePoints[it].ts - ev.ts) }
+                                }
+                            )
+                        }
+                    }
+                } else {
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        Text("暂无本地持久化心率记录，连上手环后将自动保存", color = PulsePalette.TextMuted, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            containerColor = PulsePalette.CardTop,
+            title = { Text("清空本地历史记录？", fontWeight = FontWeight.Bold, color = PulsePalette.TextPrimary) },
+            text = { Text("将清除手机本地持久化的所有历史心率曲线与时间线节点，不影响当前直播推流。", color = PulsePalette.TextSecondary, fontSize = 13.sp) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmClear = false
+                        onClearHistory()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PulsePalette.Crimson)
+                ) {
+                    Text("确认清空", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) {
+                    Text("取消", color = PulsePalette.TextSecondary)
+                }
+            }
+        )
+    }
 }

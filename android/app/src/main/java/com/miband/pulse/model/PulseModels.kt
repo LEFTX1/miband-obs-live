@@ -181,3 +181,44 @@ data class PulseLogEntry(
     val message: String,
     val isError: Boolean = false
 )
+
+enum class HeartRateTier {
+    LOW,
+    MID,
+    HIGH;
+
+    companion object {
+        fun fromBpm(bpm: Int): HeartRateTier = when {
+            bpm >= 135 -> HIGH
+            bpm >= 100 -> MID
+            else -> LOW
+        }
+    }
+}
+
+data class HeartRateHistoryPoint(
+    val ts: Long,
+    val bpm: Int
+)
+
+data class HeartRateTimelineEvent(
+    val ts: Long,
+    val bpm: Int,
+    val tier: HeartRateTier,
+    val kind: String,
+    val title: String
+)
+
+data class HeartRateHistorySummary(
+    val count: Int = 0,
+    val minBpm: Int = 0,
+    val minTs: Long = 0L,
+    val maxBpm: Int = 0,
+    val maxTs: Long = 0L,
+    val avgBpm: Int = 0,
+    val firstTs: Long = 0L,
+    val lastTs: Long = 0L,
+    val lowPct: Int = 0,
+    val midPct: Int = 0,
+    val highPct: Int = 0
+)

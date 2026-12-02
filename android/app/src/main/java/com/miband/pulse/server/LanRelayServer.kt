@@ -44,6 +44,8 @@ class LanRelayServer(
     private val styleFlow: StateFlow<OverlayStyle> = MutableStateFlow(OverlayStyle()),
     private val onStyleUpdate: ((OverlayStyle) -> Unit)? = null,
     private val onMockCommand: ((Boolean?, Int?) -> Unit)? = null,
+    private val historyJsonProvider: ((String) -> String)? = null,
+    private val onClearHistory: (() -> Unit)? = null,
     private val onLog: (String, String, Boolean) -> Unit = { _, _, _ -> }
 ) {
     private val _isRunning = MutableStateFlow(false)
@@ -248,6 +250,37 @@ class LanRelayServer(
                         "OK",
                         "application/json; charset=utf-8",
                         styleFlow.value.toJson().toByteArray(StandardCharsets.UTF_8)
+                    )
+                }
+
+                "/api/history" -> {
+                    if (req.method.equals("DELETE", ignoreCase = true)) {
+                        onClearHistory?.invoke()
+                    }
+                    val range = req.query["range"] ?: "all"
+                    val json = historyJsonProvider?.invoke(range)
+                        ?: "{\"ok\":true,\"range\":\"all\",\"summary\":{\"count\":0},\"points\":[],\"events\":[]}"
+                    writeHttpResponse(
+                        output,
+                        200,
+                        "OK",
+                        "application/json; charset=utf-8",
+                        json.toByteArray(StandardCharsets.UTF_8),
+                        extraHeaders = mapOf("Cache-Control" to "no-store")
+                    )
+                }
+
+                "/api/history/clear" -> {
+                    if (req.method.equals("POST", ignoreCase = true) || req.method.equals("DELETE", ignoreCase = true)) {
+                        onClearHistory?.invoke()
+                    }
+                    writeHttpResponse(
+                        output,
+                        200,
+                        "OK",
+                        "application/json; charset=utf-8",
+                        "{\"ok\":true}".toByteArray(StandardCharsets.UTF_8),
+                        extraHeaders = mapOf("Cache-Control" to "no-store")
                     )
                 }
 
@@ -547,7 +580,7 @@ class LanRelayServer(
             append("Content-Type: ").append(contentType).append("\r\n")
             append("Content-Length: ").append(body.size).append("\r\n")
             append("Access-Control-Allow-Origin: *\r\n")
-            append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n")
+            append("Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n")
             append("Access-Control-Allow-Headers: Content-Type\r\n")
             append("Connection: close\r\n")
             extraHeaders.forEach { (k, v) ->

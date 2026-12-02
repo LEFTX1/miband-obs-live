@@ -8,10 +8,187 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HTML_PATH = path.join(__dirname, "index.html");
+const HISTORY_DIR = process.env.HISTORY_DIR ? path.resolve(process.env.HISTORY_DIR) : path.join(__dirname, "data");
+const HISTORY_FILE = path.join(HISTORY_DIR, "pulse-history.csv");
+const MAX_HISTORY_POINTS = 30000;
 const RELEASE_APK_PATH = path.resolve(__dirname, "../android/app/build/outputs/apk/release/app-release.apk");
 const DEBUG_APK_PATH = path.resolve(__dirname, "../android/app/build/outputs/apk/debug/app-debug.apk");
 const PORT = Number(process.env.PORT || 3030);
 const DEMO_ON_START = process.argv.includes("--demo") || process.env.DEMO === "1";
+
+let historyPoints = [];
+let pendingHistoryRows = [];
+let historyFlushTimer = null;
+
+function loadPersistedHistory() {
+  try {
+    if (!fs.existsSync(HISTORY_FILE)) return;
+    const raw = fs.readFileSync(HISTORY_FILE, "utf8");
+    const lines = raw.split(/\r?\n/);
+    const loaded = [];
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      const comma = trimmed.indexOf(",");
+      if (comma <= 0) continue;
+      const ts = Number(trimmed.slice(0, comma));
+      const bpm = Number(trimmed.slice(comma + 1));
+      if (Number.isFinite(ts) && ts > 0 && Number.isFinite(bpm) && bpm >= 20 && bpm <= 260) {
+        loaded.push({ ts, bpm });
+      }
+    }
+    historyPoints = loaded.length > MAX_HISTORY_POINTS ? loaded.slice(loaded.length - MAX_HISTORY_POINTS) : loaded;
+    console.log(`[HISTORY] Loaded ${historyPoints.length} persisted samples from ${HISTORY_FILE}`);
+  } catch (err) {
+    console.warn(`[HISTORY WARN] failed to load: ${err.message}`);
+  }
+}
+
+function flushPersistedHistory() {
+  if (pendingHistoryRows.length === 0) return;
+  const rows = pendingHistoryRows.splice(0, pendingHistoryRows.length);
+  try {
+    fs.mkdirSync(HISTORY_DIR, { recursive: true });
+    if (historyPoints.length >= MAX_HISTORY_POINTS) {
+      const allText = historyPoints.map((p) => `${p.ts},${p.bpm}\n`).join("");
+      fs.writeFileSync(HISTORY_FILE, allText, "utf8");
+    } else {
+      const chunk = rows.map((p) => `${p.ts},${p.bpm}\n`).join("");
+      fs.appendFileSync(HISTORY_FILE, chunk, "utf8");
+    }
+  } catch (err) {
+    console.warn(`[HISTORY WARN] flush failed: ${err.message}`);
+  }
+}
+
+function appendHistorySample(ts, bpm) {
+  if (!Number.isFinite(ts) || ts <= 0 || !Number.isFinite(bpm) || bpm <= 0) return;
+  const pt = { ts, bpm };
+  historyPoints.push(pt);
+  pendingHistoryRows.push(pt);
+  if (historyPoints.length > MAX_HISTORY_POINTS) {
+    historyPoints.splice(0, historyPoints.length - MAX_HISTORY_POINTS);
+  }
+  if (pendingHistoryRows.length >= 1) {
+    flushPersistedHistory();
+  }
+}
+
+function tierOfBpm(bpm) {
+  if (bpm >= 135) return "high";
+  if (bpm >= 100) return "mid";
+  return "low";
+}
+
+function queryHistoryPayload(rangeKey = "all", maxOutputPoints = 420) {
+  const nowMs = Date.now();
+  const rangeMap = { "10m": 10 * 60000, "30m": 30 * 60000, "1h": 60 * 60000, "6h": 6 * 3600000 };
+  const windowMs = rangeMap[String(rangeKey || "all").toLowerCase()] || null;
+  const filtered = windowMs ? historyPoints.filter((p) => p.ts >= nowMs - windowMs) : historyPoints.slice();
+
+  if (filtered.length === 0) {
+    return {
+      ok: true,
+      range: rangeKey,
+      summary: { count: 0, minBpm: 0, minTs: 0, maxBpm: 0, maxTs: 0, avgBpm: 0, firstTs: 0, lastTs: 0, lowPct: 0, midPct: 0, highPct: 0 },
+      points: [],
+      events: []
+    };
+  }
+
+  let minBpm = Infinity, minTs = 0, maxBpm = -Infinity, maxTs = 0, sum = 0;
+  let low = 0, mid = 0, high = 0;
+  for (const p of filtered) {
+    sum += p.bpm;
+    if (p.bpm < minBpm) { minBpm = p.bpm; minTs = p.ts; }
+    if (p.bpm > maxBpm) { maxBpm = p.bpm; maxTs = p.ts; }
+    const t = tierOfBpm(p.bpm);
+    if (t === "low") low++;
+    else if (t === "mid") mid++;
+    else high++;
+  }
+  const total = filtered.length;
+  const lowPct = Math.round((low * 100) / total);
+  const midPct = Math.round((mid * 100) / total);
+  const highPct = Math.max(0, 100 - lowPct - midPct);
+  const summary = {
+    count: total,
+    minBpm,
+    minTs,
+    maxBpm,
+    maxTs,
+    avgBpm: Math.round(sum / total),
+    firstTs: filtered[0].ts,
+    lastTs: filtered[total - 1].ts,
+    lowPct,
+    midPct,
+    highPct
+  };
+
+  let curve = filtered;
+  if (filtered.length > maxOutputPoints && maxOutputPoints >= 4) {
+    const bucketCount = Math.max(1, Math.floor(maxOutputPoints / 2));
+    curve = [];
+    for (let b = 0; b < bucketCount; b++) {
+      const start = Math.floor((b * total) / bucketCount);
+      const end = Math.min(total, Math.floor(((b + 1) * total) / bucketCount));
+      if (start >= end) continue;
+      let mn = filtered[start], mx = filtered[start];
+      for (let i = start + 1; i < end; i++) {
+        if (filtered[i].bpm < mn.bpm) mn = filtered[i];
+        if (filtered[i].bpm > mx.bpm) mx = filtered[i];
+      }
+      if (mn === mx || mn.ts === mx.ts) curve.push(mn);
+      else if (mn.ts < mx.ts) { curve.push(mn); curve.push(mx); }
+      else { curve.push(mx); curve.push(mn); }
+    }
+    const lastPt = filtered[total - 1];
+    if (curve.length === 0 || curve[curve.length - 1].ts !== lastPt.ts) curve.push(lastPt);
+  }
+
+  const events = [];
+  const firstPt = filtered[0];
+  events.push({ ts: firstPt.ts, bpm: firstPt.bpm, tier: tierOfBpm(firstPt.bpm), kind: "START", title: "开始采集" });
+  let prevTier = tierOfBpm(firstPt.bpm);
+  let lastTransTs = firstPt.ts;
+  let lastCheckTs = firstPt.ts;
+  let addedPeak = firstPt.ts === summary.maxTs;
+  let addedMin = firstPt.ts === summary.minTs;
+  for (let i = 1; i < filtered.length; i++) {
+    const p = filtered[i];
+    const t = tierOfBpm(p.bpm);
+    if (!addedPeak && p.ts === summary.maxTs && summary.maxBpm > summary.minBpm) {
+      addedPeak = true;
+      events.push({ ts: p.ts, bpm: p.bpm, tier: t, kind: "PEAK", title: t === "high" ? "残局最高峰值" : "时段最高心率" });
+    }
+    if (!addedMin && p.ts === summary.minTs && summary.maxBpm > summary.minBpm) {
+      addedMin = true;
+      events.push({ ts: p.ts, bpm: p.bpm, tier: t, kind: "LOW", title: "最低平静点" });
+    }
+    if (t !== prevTier && p.ts - lastTransTs >= 8000) {
+      lastTransTs = p.ts;
+      lastCheckTs = p.ts;
+      const title = t === "high" ? "进入高能爆表" : (t === "mid" ? (prevTier === "low" ? "进入对枪升温" : "回落至对枪区") : "回落冷静区间");
+      events.push({ ts: p.ts, bpm: p.bpm, tier: t, kind: `TIER_${t.toUpperCase()}`, title });
+      prevTier = t;
+    } else if (p.ts - lastCheckTs >= 5 * 60000) {
+      lastCheckTs = p.ts;
+      events.push({ ts: p.ts, bpm: p.bpm, tier: t, kind: "TICK", title: "持续记录中" });
+    }
+  }
+  const tailPt = filtered[total - 1];
+  if (events[events.length - 1]?.ts !== tailPt.ts) {
+    events.push({ ts: tailPt.ts, bpm: tailPt.bpm, tier: tierOfBpm(tailPt.bpm), kind: "LATEST", title: "最新心率" });
+  }
+  events.sort((a, b) => b.ts - a.ts);
+
+  return { ok: true, range: rangeKey, summary, points: curve, events: events.slice(0, 60) };
+}
+
+loadPersistedHistory();
+historyFlushTimer = setInterval(flushPersistedHistory, 2000);
+process.on("SIGINT", () => { flushPersistedHistory(); process.exit(0); });
+process.on("SIGTERM", () => { flushPersistedHistory(); process.exit(0); });
 
 let current = {
   bpm: 0,
@@ -207,6 +384,9 @@ function applyIncomingSnapshot(data) {
     seq: current.seq + 1,
     ts: Date.now()
   };
+  if (!current.mock && !current.stale && bpm > 0) {
+    appendHistorySample(current.ts, bpm);
+  }
   broadcastSnapshot();
 }
 
@@ -278,7 +458,7 @@ function readJsonBody(req) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || "127.0.0.1"}`);
   res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 
   if (req.method === "OPTIONS") {
@@ -400,6 +580,29 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (url.pathname === "/api/history") {
+    if (req.method === "DELETE") {
+      historyPoints = [];
+      pendingHistoryRows = [];
+      try { if (fs.existsSync(HISTORY_FILE)) fs.unlinkSync(HISTORY_FILE); } catch {}
+    }
+    const range = url.searchParams.get("range") || "all";
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify(queryHistoryPayload(range)));
+    return;
+  }
+
+  if (url.pathname === "/api/history/clear") {
+    if (req.method === "POST" || req.method === "DELETE") {
+      historyPoints = [];
+      pendingHistoryRows = [];
+      try { if (fs.existsSync(HISTORY_FILE)) fs.unlinkSync(HISTORY_FILE); } catch {}
+    }
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ ok: true }));
+    return;
+  }
+
   if (url.pathname === "/api/mock") {
     const enable = url.searchParams.get("enable");
     const bpm = url.searchParams.get("bpm") ? Number(url.searchParams.get("bpm")) : null;
@@ -434,7 +637,7 @@ const server = http.createServer(async (req, res) => {
     }
     console.log(`[APK DOWNLOAD] ${req.socket.remoteAddress} -> ${path.basename(filePath)}`);
     const stat = fs.statSync(filePath);
-    const fname = path.basename(filePath).includes("release") ? "MiBandPulse-v1.2.1-release.apk" : "MiBandPulse-v1.2.1-debug.apk";
+    const fname = path.basename(filePath).includes("release") ? "MiBandPulse-v1.3.0-release.apk" : "MiBandPulse-v1.3.0-debug.apk";
     res.writeHead(200, {
       "Content-Type": "application/vnd.android.package-archive",
       "Content-Length": stat.size,

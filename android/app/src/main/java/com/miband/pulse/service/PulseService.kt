@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import com.miband.pulse.R
 import com.miband.pulse.ble.BleHeartRateManager
 import com.miband.pulse.model.OverlayStyle
+import com.miband.pulse.model.PulseHistoryStore
 import com.miband.pulse.net.LanIpResolver
 import com.miband.pulse.net.PcRelayClient
 import com.miband.pulse.server.LanRelayServer
@@ -61,6 +62,8 @@ class PulseService : Service() {
     private val binder = LocalBinder()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    lateinit var historyStore: PulseHistoryStore
+        private set
     lateinit var bleManager: BleHeartRateManager
         private set
     lateinit var relayServer: LanRelayServer
@@ -85,7 +88,12 @@ class PulseService : Service() {
             OverlayStyle.fromEnvelopeOrRaw(raw)?.let { _overlayStyle.value = it }
         }
 
-        bleManager = BleHeartRateManager(applicationContext)
+        historyStore = PulseHistoryStore(PulseHistoryStore.defaultFile(applicationContext))
+        bleManager = BleHeartRateManager(
+            context = applicationContext,
+            onPersistSample = { ts, bpm -> historyStore.append(ts, bpm) }
+        )
+        bleManager.seedHistory(historyStore.snapshotPoints().takeLast(60).map { it.bpm })
         relayServer = LanRelayServer(
             snapshotFlow = bleManager.snapshot,
             overlayHtmlProvider = { cachedOverlayHtml },
@@ -93,6 +101,8 @@ class PulseService : Service() {
             styleFlow = overlayStyle,
             onStyleUpdate = { style -> updateOverlayStyle(style, fromRemote = true) },
             onMockCommand = { enable, bpm -> handleMockCommand(enable, bpm) },
+            historyJsonProvider = { rangeKey -> historyStore.toApiJson(rangeKey) },
+            onClearHistory = { historyStore.clear() },
             onLog = { tag, msg, isErr -> bleManager.log(tag, msg, isErr) }
         )
         pcRelayClient = PcRelayClient(
@@ -170,6 +180,7 @@ class PulseService : Service() {
         if (intent?.action == ACTION_STOP) {
             isForeground = false
             releaseLocks()
+            historyStore.flush()
             bleManager.disconnect()
             pcRelayClient.stop()
             relayServer.stop()
@@ -184,6 +195,7 @@ class PulseService : Service() {
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onDestroy() {
+        historyStore.flush()
         scope.cancel()
         releaseLocks()
         pcRelayClient.destroy()

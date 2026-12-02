@@ -57,7 +57,10 @@ import kotlin.math.sin
  * - Uses monotonic connectEpoch guard to prevent stale disconnect callbacks from clobbering new connections.
  */
 @SuppressLint("MissingPermission")
-class BleHeartRateManager(private val context: Context) {
+class BleHeartRateManager(
+    private val context: Context,
+    private val onPersistSample: ((Long, Int) -> Unit)? = null
+) {
 
     companion object {
         private const val PREFS_NAME = "miband_pulse_prefs"
@@ -804,6 +807,9 @@ class BleHeartRateManager(private val context: Context) {
             )
             val updatedHist = (_history.value + bpm).takeLast(MAX_HISTORY_POINTS)
             _history.value = updatedHist
+            if (!isMock) {
+                onPersistSample?.invoke(now, bpm)
+            }
         }
 
         updateSnapshot {
@@ -819,6 +825,11 @@ class BleHeartRateManager(private val context: Context) {
                 rrIntervalsMs = rrMs
             )
         }
+    }
+
+    fun seedHistory(recentBpms: List<Int>) {
+        if (recentBpms.isEmpty() || _history.value.isNotEmpty()) return
+        _history.value = recentBpms.filter { it > 0 }.takeLast(MAX_HISTORY_POINTS)
     }
 
     private fun resetSessionStats() {
