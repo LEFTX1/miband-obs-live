@@ -16,7 +16,7 @@
     --card-border: rgba(255, 255, 255, 0);
     --u: 68px;
     --radius: calc(var(--u) * 0.26);
-    --font-main: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    --font-main: "Bahnschrift", "DIN Next LT Pro", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
     --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
   }
 
@@ -71,16 +71,30 @@
   }
 
   body[data-theme="cyber"] .widget {
+    background: linear-gradient(135deg, rgba(15, 25, 35, 0.88) 0%, rgba(28, 16, 42, 0.84) 100%) !important;
     clip-path: polygon(
-      calc(var(--u) * 0.22) 0,
+      calc(var(--u) * 0.24) 0,
       100% 0,
-      100% calc(100% - calc(var(--u) * 0.22)),
-      calc(100% - calc(var(--u) * 0.22)) 100%,
+      100% calc(100% - calc(var(--u) * 0.24)),
+      calc(100% - calc(var(--u) * 0.24)) 100%,
       0 100%,
-      0 calc(var(--u) * 0.22)
+      0 calc(var(--u) * 0.24)
     );
-    box-shadow: 0 0 calc(var(--u) * 0.34) var(--accent-glow), inset 0 0 calc(var(--u) * 0.26) rgba(6, 217, 255, 0.08);
+    box-shadow: 0 0 calc(var(--u) * 0.36) var(--accent-glow), inset 0 0 calc(var(--u) * 0.28) rgba(232, 121, 249, 0.14);
+    border-color: var(--accent);
     border-radius: 0;
+  }
+
+  body[data-theme="cyber"] .widget::before {
+    content: "";
+    position: absolute;
+    left: calc(var(--u) * 0.08);
+    top: calc(var(--u) * 0.08);
+    width: calc(var(--u) * 0.16);
+    height: calc(var(--u) * 0.16);
+    border-left: max(2px, calc(var(--u) * 0.032)) solid #ff4655;
+    border-top: max(2px, calc(var(--u) * 0.032)) solid #ff4655;
+    pointer-events: none;
   }
 
   body[data-theme="cyber"] .widget::after {
@@ -122,35 +136,44 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: calc(var(--u) * 0.85);
-    height: calc(var(--u) * 0.85);
+    width: calc(var(--u) * 1.48);
+    height: calc(var(--u) * 1.46);
     flex-shrink: 0;
+    margin-top: calc(var(--u) * -0.04);
   }
 
   .heart-slot.hidden { display: none; }
 
   #heart-svg {
-    width: 78%;
-    height: 78%;
+    width: 100%;
+    height: 100%;
     overflow: visible;
     will-change: transform;
     shape-rendering: geometricPrecision;
-    filter: drop-shadow(0 0 calc(var(--u) * 0.16) var(--accent-glow));
+    filter: drop-shadow(0 calc(var(--u) * 0.04) calc(var(--u) * 0.16) var(--accent-glow));
   }
 
-  #heart-path {
-    fill: var(--accent);
-    transition: fill 0.35s ease;
-  }
+  .expr-low, .expr-mid, .expr-high { display: none; }
+  body[data-tier="low"] .expr-low { display: inline; }
+  body[data-tier="mid"] .expr-mid { display: inline; }
+  body[data-tier="high"] .expr-high { display: inline; }
+
+  .mid-plus { opacity: 0.22; transition: opacity 0.3s ease; }
+  body[data-tier="mid"] .mid-plus,
+  body[data-tier="high"] .mid-plus { opacity: 1; }
+
+  .high-only { opacity: 0; transition: opacity 0.25s ease; }
+  body[data-tier="high"] .high-only { opacity: 1; }
 
   #ring-svg {
     position: absolute;
-    inset: -8%;
-    width: 116%;
-    height: 116%;
+    inset: 4%;
+    width: 92%;
+    height: 92%;
     transform: rotate(-90deg);
     shape-rendering: geometricPrecision;
     display: none;
+    pointer-events: none;
   }
 
   body[data-theme="ring"] #ring-svg {
@@ -160,13 +183,13 @@
   #ring-track {
     fill: none;
     stroke: rgba(255, 255, 255, 0.14);
-    stroke-width: 6;
+    stroke-width: 5;
   }
 
   #ring-arc {
     fill: none;
     stroke: var(--accent);
-    stroke-width: 6;
+    stroke-width: 5;
     stroke-linecap: round;
     transition: stroke-dashoffset 0.35s ease, stroke 0.35s ease;
   }
@@ -175,52 +198,105 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    min-width: 2.3ch;
+    min-width: 2.35ch;
   }
 
   .bpm-row {
     display: flex;
     align-items: baseline;
-    gap: calc(var(--u) * 0.12);
+    gap: calc(var(--u) * 0.11);
   }
 
   .bpm-value {
     font-size: var(--u);
     font-weight: 900;
-    line-height: 0.95;
+    line-height: 0.92;
+    letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
     color: var(--fg);
-    text-shadow: 0 calc(var(--u) * 0.03) calc(var(--u) * 0.22) rgba(0, 0, 0, 0.65), 0 0 calc(var(--u) * 0.32) var(--accent-glow);
+    text-shadow:
+      0 calc(var(--u) * 0.03) calc(var(--u) * 0.06) rgba(10, 8, 22, 0.92),
+      0 0 calc(var(--u) * 0.28) var(--accent-glow);
   }
 
   .bpm-unit {
-    font-size: calc(var(--u) * 0.27);
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--u) * 0.06);
+    font-size: calc(var(--u) * 0.24);
     font-weight: 800;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.12em;
     color: var(--accent);
-    text-shadow: 0 1px calc(var(--u) * 0.12) rgba(0, 0, 0, 0.7);
+    text-shadow: 0 1px calc(var(--u) * 0.10) rgba(10, 8, 22, 0.9);
   }
 
   .bpm-unit.hidden { display: none; }
 
+  .val-pip {
+    display: inline-block;
+    width: calc(var(--u) * 0.08);
+    height: calc(var(--u) * 0.08);
+    background: var(--accent);
+    transform: rotate(45deg);
+    box-shadow: 0 0 calc(var(--u) * 0.12) var(--accent-glow);
+  }
+
   .zone-meta {
     display: flex;
     align-items: center;
-    gap: calc(var(--u) * 0.09);
-    margin-top: calc(var(--u) * 0.06);
-    font-size: calc(var(--u) * 0.21);
-    font-weight: 600;
-    color: var(--muted);
-    letter-spacing: 0.04em;
-    white-space: nowrap;
-    text-shadow: 0 1px calc(var(--u) * 0.09) rgba(0, 0, 0, 0.8);
+    gap: calc(var(--u) * 0.08);
+    margin-top: calc(var(--u) * 0.10);
+    height: calc(var(--u) * 0.16);
   }
 
   .zone-meta.hidden { display: none; }
 
+  body[data-stale="1"] .zone-meta {
+    opacity: 0.35;
+  }
+
+  .tier-icon {
+    width: calc(var(--u) * 0.22);
+    height: calc(var(--u) * 0.18);
+    fill: var(--accent);
+    filter: drop-shadow(0 0 calc(var(--u) * 0.08) var(--accent-glow));
+    flex-shrink: 0;
+  }
+
+  .tier-bar {
+    display: inline-block;
+    width: calc(var(--u) * 0.28);
+    height: calc(var(--u) * 0.095);
+    transform: skewX(-22deg);
+    background: rgba(255, 255, 255, 0.16);
+    border: max(1px, calc(var(--u) * 0.015)) solid rgba(255, 255, 255, 0.22);
+    transition: background 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease, transform 0.2s ease;
+  }
+
+  body[data-tier="low"] .tier-bar.b1 {
+    background: #38bdf8;
+    border-color: #bae6fd;
+    box-shadow: 0 0 calc(var(--u) * 0.12) rgba(56, 189, 248, 0.75);
+  }
+
+  body[data-tier="mid"] .tier-bar.b1,
+  body[data-tier="mid"] .tier-bar.b2 {
+    background: linear-gradient(90deg, #f472b6, #e879f9);
+    border-color: #fae8ff;
+    box-shadow: 0 0 calc(var(--u) * 0.14) rgba(232, 121, 249, 0.85);
+  }
+
+  body[data-tier="high"] .tier-bar.b1,
+  body[data-tier="high"] .tier-bar.b2,
+  body[data-tier="high"] .tier-bar.b3 {
+    background: linear-gradient(90deg, #ff4655, #f43f5e);
+    border-color: #ffe4e6;
+    box-shadow: 0 0 calc(var(--u) * 0.18) rgba(255, 70, 85, 0.95);
+  }
+
   .wave-wrap {
     width: calc(var(--u) * 2.15);
-    height: calc(var(--u) * 0.82);
+    height: calc(var(--u) * 0.90);
     flex-shrink: 0;
     display: flex;
     align-items: center;
@@ -404,41 +480,283 @@
     color: #bae6fd;
     margin: 6px 0 8px;
   }
+
+  .p-tier-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin: 2px 0 8px;
+  }
+
+  .tier-preview-btn {
+    padding: 5px 4px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .tier-preview-btn:hover {
+    border-color: #e879f9;
+    background: rgba(232, 121, 249, 0.18);
+  }
 </style>
 </head>
-<body data-theme="neon">
+<body data-theme="neon" data-tier="low" data-stale="1">
   <div id="stage">
     <div class="widget" id="widget">
       <div class="heart-slot" id="heart-slot">
         <svg id="ring-svg" viewBox="0 0 100 100">
-          <circle id="ring-track" cx="50" cy="50" r="42" />
-          <circle id="ring-arc" cx="50" cy="50" r="42" stroke-dasharray="263.89" stroke-dashoffset="200" />
+          <circle id="ring-track" cx="50" cy="50" r="45" />
+          <circle id="ring-arc" cx="50" cy="50" r="45" stroke-dasharray="282.74" stroke-dashoffset="220" />
         </svg>
-        <svg id="heart-svg" viewBox="0 0 24 24">
-          <path id="heart-path" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+        <!-- 100% Pure Vector Chibi Clove ("暮蝶") Clinging Onto Beating 3D Valorant Heart -->
+        <svg id="heart-svg" viewBox="0 0 184 184" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="heart-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop id="heart-stop-a" offset="0%" stop-color="#38bdf8" />
+              <stop id="heart-stop-b" offset="52%" stop-color="#818cf8" />
+              <stop id="heart-stop-c" offset="100%" stop-color="#a855f7" />
+            </linearGradient>
+            <linearGradient id="clove-hair-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#130f24" />
+              <stop offset="48%" stop-color="#22193d" />
+              <stop offset="76%" stop-color="#c084fc" />
+              <stop offset="100%" stop-color="#f472b6" />
+            </linearGradient>
+            <linearGradient id="clove-skin-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#fff4ee" />
+              <stop offset="78%" stop-color="#ffe4da" />
+              <stop offset="100%" stop-color="#f7c9bd" />
+            </linearGradient>
+            <linearGradient id="clove-wing-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop id="wing-stop-a" offset="0%" stop-color="#38bdf8" stop-opacity="0.78" />
+              <stop id="wing-stop-b" offset="55%" stop-color="#e879f9" stop-opacity="0.72" />
+              <stop id="wing-stop-c" offset="100%" stop-color="#f43f5e" stop-opacity="0.75" />
+            </linearGradient>
+            <linearGradient id="clove-iris-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#475569" />
+              <stop offset="55%" stop-color="#94a3b8" />
+              <stop offset="100%" stop-color="#e879f9" />
+            </linearGradient>
+            <radialGradient id="clove-cheek-grad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#ff5e96" stop-opacity="0.70" />
+              <stop offset="100%" stop-color="#ff5e96" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+
+          <!-- Subtle Valorant Tactical Halo Behind Heart -->
+          <polygon id="clove-aura-ring" points="92,16 170,92 92,168 14,92" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-opacity="0.28" stroke-dasharray="10 6" />
+
+          <!-- Iridescent Ruse / Immortality Butterfly Wings (behind Clove) -->
+          <g id="clove-wings" style="transform-origin: 92px 78px;">
+            <g id="wing-left" style="transform-origin: 84px 78px;">
+              <path d="M84,78 C66,46 28,28 18,46 C11,59 24,80 54,84 C32,92 26,110 42,115 C58,120 76,102 84,86 Z"
+                    fill="url(#clove-wing-grad)" stroke="#fdf4ff" stroke-opacity="0.65" stroke-width="1.4" />
+              <path d="M80,76 C56,56 34,46 25,52 M78,84 C55,92 44,102 44,108" fill="none" stroke="#ffffff" stroke-opacity="0.52" stroke-width="1.1" stroke-linecap="round" />
+            </g>
+            <g id="wing-right" style="transform-origin: 100px 78px;">
+              <path d="M100,78 C118,46 156,28 166,46 C173,59 160,80 130,84 C152,92 158,110 142,115 C126,120 108,102 100,86 Z"
+                    fill="url(#clove-wing-grad)" stroke="#fdf4ff" stroke-opacity="0.65" stroke-width="1.4" />
+              <path d="M104,76 C128,56 150,46 159,52 M106,84 C129,92 140,102 140,108" fill="none" stroke="#ffffff" stroke-opacity="0.52" stroke-width="1.1" stroke-linecap="round" />
+            </g>
+          </g>
+
+          <!-- Beating 3D Faceted Heart -->
+          <g id="heart-beat-group" style="transform-origin: 92px 122px;">
+            <path d="M92,169 C92,169 24,130 24,96 C24,74 43,63 62,67 C75,70 86,81 92,91 C98,81 109,70 122,67 C141,63 160,74 160,96 C160,130 92,169 92,169 Z"
+                  fill="var(--accent)" fill-opacity="0.28" transform="translate(0, 2) scale(1.04)" style="transform-origin: 92px 122px;" />
+            <path id="heart-path"
+                  d="M92,166 C92,166 26,128 26,95 C26,74 44,64 62,68 C75,71 86,82 92,92 C98,82 109,71 122,68 C140,64 158,74 158,95 C158,128 92,166 92,166 Z"
+                  fill="url(#heart-grad)" stroke="#1a0e2e" stroke-width="2.6" stroke-linejoin="round" />
+            <!-- Cel Shadow Crescent + Valorant Facet Highlight -->
+            <path d="M149,85 C153,109 124,139 92,160 C118,140 137,114 140,95 C142,84 139,77 135,73 C141,75 147,79 149,85 Z"
+                  fill="#170929" fill-opacity="0.26" />
+            <polygon points="92,94 128,74 148,96 92,158" fill="#ffffff" fill-opacity="0.06" />
+            <ellipse cx="47" cy="87" rx="11" ry="5.5" transform="rotate(-32 47 87)" fill="#ffffff" fill-opacity="0.42" />
+            <circle cx="40" cy="99" r="3" fill="#ffffff" fill-opacity="0.34" />
+          </g>
+
+          <!-- Chibi Clove ("暮蝶") Perched & Clinging Onto Heart -->
+          <g id="clove-chibi-group" style="transform-origin: 92px 84px;">
+            <!-- Back Bob Hair Silhouette (black -> pastel lilac-pink gradient tips) -->
+            <path d="M43,53 C41,28 61,13 92,13 C123,13 143,28 141,53 C145,73 140,89 128,96 C126,90 123,86 119,83 L65,83 C61,86 58,90 56,96 C44,89 39,73 43,53 Z"
+                  fill="url(#clove-hair-grad)" stroke="#120d21" stroke-width="2.4" stroke-linejoin="round" />
+
+            <!-- Clove Streetwear Pink + White Hoodie Collar Behind Heart Cleft -->
+            <path d="M62,80 C72,74 112,74 122,80 L127,95 C115,91 103,89 92,92 C81,89 69,91 57,95 Z"
+                  fill="#f472b6" stroke="#1a0e2e" stroke-width="2.2" stroke-linejoin="round" />
+            <path d="M74,77 L85,88 L92,82 L99,88 L110,77" fill="#f8fafc" stroke="#1a0e2e" stroke-width="1.8" stroke-linejoin="round" />
+            <path d="M84,77 L92,86 L100,77 Z" fill="#1e1b4b" />
+            <polygon points="92,83 95,86 92,89 89,86" fill="#38bdf8" />
+
+            <!-- Chibi Head & Ears -->
+            <g id="clove-head" style="transform-origin: 92px 54px;">
+              <circle cx="53" cy="56" r="6.2" fill="#ffe2d7" stroke="#231433" stroke-width="2" />
+              <circle cx="53" cy="56.5" r="2.6" fill="#ff9fb8" fill-opacity="0.65" />
+              <circle cx="131" cy="56" r="6.2" fill="#ffe2d7" stroke="#231433" stroke-width="2" />
+              <circle cx="131" cy="56.5" r="2.6" fill="#ff9fb8" fill-opacity="0.65" />
+
+              <path d="M55,50 C55,26 72,18 92,18 C112,18 129,26 129,50 C129,70 113,81 92,81 C71,81 55,70 55,50 Z"
+                    fill="url(#clove-skin-grad)" stroke="#231433" stroke-width="2.3" />
+
+              <!-- Anime Rosy Cheeks -->
+              <ellipse cx="66" cy="63" rx="9" ry="5.5" fill="url(#clove-cheek-grad)" />
+              <ellipse cx="118" cy="63" rx="9" ry="5.5" fill="url(#clove-cheek-grad)" />
+              <g class="mid-plus" stroke="#ff5e96" stroke-width="1.2" stroke-linecap="round" opacity="0.72">
+                <line x1="61" y1="61.5" x2="63.5" y2="64.5" /><line x1="65" y1="61.5" x2="67.5" y2="64.5" />
+                <line x1="115" y1="61.5" x2="117.5" y2="64.5" /><line x1="119" y1="61.5" x2="121.5" y2="64.5" />
+              </g>
+
+              <!-- ===== STATE 1: LOW BPM (< 100) Cozy Sleepy Clove ===== -->
+              <g class="expr-low">
+                <!-- Calm brows -->
+                <path d="M64,45 Q73,42 81,45" fill="none" stroke="#1e1633" stroke-width="2" stroke-linecap="round" />
+                <path d="M103,45 Q111,42 120,45" fill="none" stroke="#1e1633" stroke-width="2" stroke-linecap="round" />
+                <!-- Happy crescent sleepy eyelashes -->
+                <path d="M64,55 Q73,47 82,55" fill="none" stroke="#1b1130" stroke-width="2.8" stroke-linecap="round" />
+                <path d="M62,53.5 L65.5,54.5 M122,53.5 L118.5,54.5" fill="none" stroke="#1b1130" stroke-width="1.8" stroke-linecap="round" />
+                <path d="M102,55 Q111,47 120,55" fill="none" stroke="#1b1130" stroke-width="2.8" stroke-linecap="round" />
+                <!-- Tiny blush dot nose & cozy cat smile -->
+                <circle cx="92" cy="60.5" r="1.1" fill="#e5988b" />
+                <path d="M85,66 Q88.5,70 92,66.2 Q95.5,70 99,66" fill="none" stroke="#3a1c36" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                <!-- Sleepy floating Z -->
+                <path id="low-zzz" d="M137,26 L145,26 L137,34 L145,34" fill="none" stroke="#a5f3fc" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+              </g>
+
+              <!-- ===== STATE 2: MID BPM (100-134) Alert & Cheeky Valorant Clove ===== -->
+              <g class="expr-mid">
+                <!-- Confident asymmetric playful brows -->
+                <path d="M63,43 Q73,39 82,43" fill="none" stroke="#1e1633" stroke-width="2.1" stroke-linecap="round" />
+                <path d="M102,44 Q112,41 121,41" fill="none" stroke="#1e1633" stroke-width="2.1" stroke-linecap="round" />
+                <!-- Left Anime Eye -->
+                <ellipse cx="73" cy="54.5" rx="8.2" ry="8.8" fill="#ffffff" stroke="#1b1130" stroke-width="1.4" />
+                <ellipse cx="73.5" cy="55.2" rx="6.2" ry="7.4" fill="url(#clove-iris-grad)" />
+                <circle cx="73.5" cy="55.4" r="3" fill="#17122b" />
+                <circle cx="70.2" cy="51.2" r="2.5" fill="#ffffff" />
+                <polygon points="76.5,57 77.6,58.8 79.4,59.8 77.6,60.8 76.5,62.5 75.4,60.8 73.6,59.8 75.4,58.8" fill="#fdf4ff" />
+                <path d="M63.5,52.5 Q73,43.5 82.5,51.5" fill="none" stroke="#171029" stroke-width="3" stroke-linecap="round" />
+                <path d="M62,49.5 L65.5,51" stroke="#171029" stroke-width="1.8" stroke-linecap="round" />
+                <!-- Right Anime Eye -->
+                <ellipse cx="111" cy="54.5" rx="8.2" ry="8.8" fill="#ffffff" stroke="#1b1130" stroke-width="1.4" />
+                <ellipse cx="110.5" cy="55.2" rx="6.2" ry="7.4" fill="url(#clove-iris-grad)" />
+                <circle cx="110.5" cy="55.4" r="3" fill="#17122b" />
+                <circle cx="107.2" cy="51.2" r="2.5" fill="#ffffff" />
+                <polygon points="113.5,57 114.6,58.8 116.4,59.8 114.6,60.8 113.5,62.5 112.4,60.8 110.6,59.8 112.4,58.8" fill="#fdf4ff" />
+                <path d="M101.5,51.5 Q111,43.5 120.5,52.5" fill="none" stroke="#171029" stroke-width="3" stroke-linecap="round" />
+                <path d="M122,49.5 L118.5,51" stroke="#171029" stroke-width="1.8" stroke-linecap="round" />
+                <!-- Playful fang smirk -->
+                <circle cx="92" cy="61" r="1.1" fill="#e5988b" />
+                <path d="M84,66.5 Q92,71 100,65.5" fill="none" stroke="#3a1c36" stroke-width="2.1" stroke-linecap="round" />
+                <polygon points="95.2,67.2 98.4,66.2 97,70.2" fill="#ffffff" stroke="#3a1c36" stroke-width="0.9" stroke-linejoin="round" />
+              </g>
+
+              <!-- ===== STATE 3: HIGH BPM (>= 135) Clove Overdrive Panic/Hype ===== -->
+              <g class="expr-high">
+                <!-- Urgent hyped brows -->
+                <path d="M62,41 L82,45.5" fill="none" stroke="#1e1633" stroke-width="2.4" stroke-linecap="round" />
+                <path d="M122,41 L102,45.5" fill="none" stroke="#1e1633" stroke-width="2.4" stroke-linecap="round" />
+                <!-- Wide overdrive eyes with glowing crimson/magenta target rings -->
+                <ellipse cx="73" cy="54.5" rx="9.4" ry="9.8" fill="#ffffff" stroke="#1a0e2e" stroke-width="1.8" />
+                <circle cx="73" cy="55" r="6.4" fill="#ffe4f2" stroke="#ff4655" stroke-width="1.9" />
+                <circle cx="73" cy="55" r="3.4" fill="#d946ef" />
+                <polygon points="73,50 74.3,53.7 78,55 74.3,56.3 73,60 71.7,56.3 68,55 71.7,53.7" fill="#ffffff" />
+                <ellipse cx="111" cy="54.5" rx="9.4" ry="9.8" fill="#ffffff" stroke="#1a0e2e" stroke-width="1.8" />
+                <circle cx="111" cy="55" r="6.4" fill="#ffe4f2" stroke="#ff4655" stroke-width="1.9" />
+                <circle cx="111" cy="55" r="3.4" fill="#d946ef" />
+                <polygon points="111,50 112.3,53.7 116,55 112.3,56.3 111,60 109.7,56.3 106,55 109.7,53.7" fill="#ffffff" />
+                <!-- Chibi hyped open mouth + tongue -->
+                <path d="M83,65 Q92,61 101,65 Q100,76 92,76 Q84,76 83,65 Z" fill="#4c102f" stroke="#1e1029" stroke-width="1.8" stroke-linejoin="round" />
+                <path d="M86.5,72 Q92,68.5 97.5,72 Q95,75.2 92,75.2 Q89,75.2 86.5,72 Z" fill="#fb7185" />
+                <!-- Glossy anime sweat drop + rage/hype spark -->
+                <path id="high-sweat" d="M126,40 C126,40 131,46.5 131,50 C131,52.8 128.8,54.8 126,54.8 C123.2,54.8 121,52.8 121,50 C121,46.5 126,40 126,40 Z"
+                      fill="#7dd3fc" stroke="#0284c7" stroke-width="1.2" />
+                <circle cx="124.4" cy="49.2" r="1.3" fill="#ffffff" />
+                <path d="M43,27 Q47,27 47,23 M51,27 Q47,27 47,31 M43,31 Q47,31 47,35 M51,31 Q47,31 47,23"
+                      fill="none" stroke="#ff4655" stroke-width="2" stroke-linecap="round" opacity="0" />
+                <path d="M42,26 C45,26 46,25 46,22 M52,26 C49,26 48,25 48,22 M42,32 C45,32 46,33 46,36 M52,32 C49,32 48,33 48,36"
+                      fill="none" stroke="#ff4655" stroke-width="2.1" stroke-linecap="round" />
+              </g>
+
+              <!-- Front Center-Parted Messy Bangs & Signature Lilac-Pink Tips -->
+              <path d="M92,16 C71,16 54,28 53,48 C56,57 57,67 55,77 C61,72 63,63 63,51 C66,43 72,38 79,37 C76,42 74,45 74,47 C82,42 89,35 92,26 C95,35 102,42 110,47 C110,45 108,42 105,37 C112,38 118,43 121,51 C121,63 123,72 129,77 C127,67 128,57 131,48 C130,28 113,16 92,16 Z"
+                    fill="url(#clove-hair-grad)" stroke="#120d21" stroke-width="2.2" stroke-linejoin="round" />
+              <!-- Anime hair shine halo arc -->
+              <path d="M68,28 Q78,24 85,27 M99,27 Q106,24 116,28" fill="none" stroke="#ffffff" stroke-opacity="0.34" stroke-width="2.2" stroke-linecap="round" />
+              <!-- Bouncy top ahoge -->
+              <path id="clove-ahoge" d="M91,17 C88,5 102,2 108,10 C101,8 95,12 94,17 Z"
+                    fill="#1d1633" stroke="#120d21" stroke-width="1.8" stroke-linejoin="round" style="transform-origin: 92px 17px;" />
+
+              <!-- Signature Black Devil Horns Headband & Butterfly Hairpin -->
+              <path d="M58,31 Q92,16 126,31" fill="none" stroke="#161126" stroke-width="3.4" stroke-linecap="round" />
+              <path d="M62,25 C55,14 58,4 67,8 C65,14 68,19 72,22 Z" fill="#171226" stroke="#c084fc" stroke-width="1.4" stroke-linejoin="round" />
+              <path d="M122,25 C129,14 126,4 117,8 C119,14 116,19 112,22 Z" fill="#171226" stroke="#c084fc" stroke-width="1.4" stroke-linejoin="round" />
+              <!-- Tiny Glowing Butterfly Hairpin on left side -->
+              <g transform="translate(57, 36) rotate(-18)">
+                <path d="M0,0 C-6,-5 -9,0 -4,3 C-8,5 -5,8 0,3 C5,8 8,5 4,3 C9,0 6,-5 0,0 Z" fill="#f472b6" stroke="#fdf4ff" stroke-width="0.9" />
+                <circle cx="0" cy="1.5" r="1.3" fill="#38bdf8" />
+              </g>
+            </g>
+
+            <!-- Front Puffy Sleeves & Chibi Paws Clinging OVER Heart Top Curves -->
+            <g id="clove-paws">
+              <path d="M50,82 C54,77 65,78 68,85 C70,91 63,96 56,95 C49,94 46,88 50,82 Z" fill="#ffe6dc" stroke="#1e132d" stroke-width="2" />
+              <path d="M47,87 C51,82 59,83 62,88" fill="none" stroke="#f472b6" stroke-width="3.6" stroke-linecap="round" />
+              <path d="M56,90 L57,94 M61,89 L62,93" stroke="#2d1736" stroke-width="1.2" stroke-linecap="round" />
+
+              <path d="M134,82 C130,77 119,78 116,85 C114,91 121,96 128,95 C135,94 138,88 134,82 Z" fill="#ffe6dc" stroke="#1e132d" stroke-width="2" />
+              <path d="M137,87 C133,82 125,83 122,88" fill="none" stroke="#f472b6" stroke-width="3.6" stroke-linecap="round" />
+              <path d="M128,90 L127,94 M123,89 L122,93" stroke="#2d1736" stroke-width="1.2" stroke-linecap="round" />
+            </g>
+          </g>
+
+          <!-- Animated Floating Mini Valorant Butterflies & Sparkles -->
+          <g id="clove-particles">
+            <g id="bfly-1" transform="translate(24, 30)">
+              <path d="M0,0 C-5,-4 -8,0 -3,2 C-7,4 -4,7 0,3 C4,7 7,4 3,2 C8,0 5,-4 0,0 Z" fill="#e879f9" stroke="#ffffff" stroke-opacity="0.7" stroke-width="0.7" />
+            </g>
+            <g id="bfly-2" transform="translate(158, 36)">
+              <path d="M0,0 C-5,-4 -8,0 -3,2 C-7,4 -4,7 0,3 C4,7 7,4 3,2 C8,0 5,-4 0,0 Z" fill="#38bdf8" stroke="#ffffff" stroke-opacity="0.7" stroke-width="0.7" />
+            </g>
+            <polygon id="spark-1" points="164,14 166,18 170,20 166,22 164,26 162,22 158,20 162,18" fill="#fdf4ff" class="mid-plus" />
+            <polygon id="spark-2" points="16,126 18,130 22,132 18,134 16,138 14,134 10,132 14,130" fill="#ff4655" class="high-only" />
+          </g>
         </svg>
       </div>
 
       <div class="readout">
         <div class="bpm-row">
           <span class="bpm-value" id="bpm-val">--</span>
-          <span class="bpm-unit" id="bpm-unit">BPM</span>
+          <span class="bpm-unit" id="bpm-unit"><span class="val-pip"></span>BPM</span>
         </div>
-        <div class="zone-meta" id="zone-meta">等待心率广播</div>
+        <!-- Pure Graphic 3-Bar Valorant Tactical Tier Meter (No text labels) -->
+        <div class="zone-meta" id="zone-meta">
+          <svg class="tier-icon" viewBox="0 0 20 16">
+            <path d="M10,8 C7,1 1,2 2,7 C2.5,9.5 6.5,9.5 10,8 Z M10,8 C13,1 19,2 18,7 C17.5,9.5 13.5,9.5 10,8 Z M10,8 C7.5,11 3.5,13 5,9.5 Z M10,8 C12.5,11 16.5,13 15,9.5 Z" />
+          </svg>
+          <span class="tier-bar b1"></span>
+          <span class="tier-bar b2"></span>
+          <span class="tier-bar b3"></span>
+        </div>
       </div>
 
       <div class="wave-wrap" id="wave-wrap">
         <svg id="ecg-svg" viewBox="0 0 180 68" preserveAspectRatio="xMidYMid meet">
           <defs>
             <linearGradient id="ecg-grad" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="180" y2="0">
-              <stop id="ecg-stop-0" offset="0%" stop-color="#ff3b6b" stop-opacity="0.06" />
-              <stop id="ecg-stop-1" offset="75%" stop-color="#ff3b6b" stop-opacity="0.88" />
+              <stop id="ecg-stop-0" offset="0%" stop-color="#38bdf8" stop-opacity="0.06" />
+              <stop id="ecg-stop-1" offset="75%" stop-color="#e879f9" stop-opacity="0.92" />
               <stop id="ecg-stop-2" offset="100%" stop-color="#ffffff" stop-opacity="1" />
             </linearGradient>
           </defs>
-          <path id="ecg-path" d="M0,38.1 L175,38.1" fill="none" stroke="url(#ecg-grad)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-          <circle id="ecg-dot-glow" cx="175" cy="38.1" r="6" fill="#ff3b6b" fill-opacity="0.34" />
-          <circle id="ecg-dot" cx="175" cy="38.1" r="3.1" fill="#ffffff" />
+          <!-- Subtle Valorant tactical ruler ticks -->
+          <line x1="0" y1="38.1" x2="175" y2="38.1" stroke="rgba(255,255,255,0.08)" stroke-width="1" stroke-dasharray="3 5" />
+          <path id="ecg-path-glow" d="M0,38.1 L175,38.1" fill="none" stroke="url(#ecg-grad)" stroke-opacity="0.34" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />
+          <path id="ecg-path" d="M0,38.1 L175,38.1" fill="none" stroke="url(#ecg-grad)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+          <circle id="ecg-dot-glow" cx="175" cy="38.1" r="6.5" fill="#e879f9" fill-opacity="0.38" />
+          <polygon id="ecg-dot" points="175,34.1 179,38.1 175,42.1 171,38.1" fill="#ffffff" />
         </svg>
       </div>
     </div>
@@ -467,7 +785,12 @@
       <input type="text" id="cfg-host" placeholder="例: 192.168.1.50:3030" />
     </div>
     <div class="p-row">
-      <label><input type="checkbox" id="cfg-demo" /> 本地演示模式 (无需手环预览动效)</label>
+      <label><input type="checkbox" id="cfg-demo" /> 本地演示模式 (三形态自动循环)</label>
+    </div>
+    <div class="p-tier-row">
+      <button type="button" class="tier-preview-btn" data-preview-bpm="78">平静 78</button>
+      <button type="button" class="tier-preview-btn" data-preview-bpm="118">对枪 118</button>
+      <button type="button" class="tier-preview-btn" data-preview-bpm="155">爆表 155</button>
     </div>
 
     <div class="p-title">外观微调 (纯矢量无损缩放)</div>
@@ -489,10 +812,10 @@
     </div>
 
     <div class="p-title">显示开关</div>
-    <div class="p-row"><label><input type="checkbox" id="cfg-heart" checked /> 显示跳动红心</label></div>
+    <div class="p-row"><label><input type="checkbox" id="cfg-heart" checked /> 显示暮蝶与跳动红心</label></div>
     <div class="p-row"><label><input type="checkbox" id="cfg-ecg" checked /> 显示实时心电波形</label></div>
     <div class="p-row"><label><input type="checkbox" id="cfg-unit" checked /> 显示 BPM 单位</label></div>
-    <div class="p-row"><label><input type="checkbox" id="cfg-meta" checked /> 显示心率区间标签</label></div>
+    <div class="p-row"><label><input type="checkbox" id="cfg-meta" checked /> 显示三段心率能量条</label></div>
 
     <button class="btn-primary" id="btn-apply">应用并重连</button>
     <button class="btn-secondary" id="btn-copy-url">复制带参数的 OBS URL</button>
@@ -506,12 +829,12 @@
 
   var STORAGE_KEY = 'miband_pulse_overlay_v1';
   var THEME_DEFAULTS = {
-    neon:  { bgAlpha: 0,  borderAlpha: 0,  accent: '#ff3b6b', bgColor: '12,16,24' },
+    neon:  { bgAlpha: 0,  borderAlpha: 0,  accent: '#e879f9', bgColor: '12,16,24' },
     ecg:   { bgAlpha: 72, borderAlpha: 38, accent: '#28ff7e', bgColor: '8,18,16' },
-    cyber: { bgAlpha: 76, borderAlpha: 55, accent: '#06d9ff', bgColor: '6,15,24' },
-    glass: { bgAlpha: 64, borderAlpha: 22, accent: '#ff4f79', bgColor: '18,22,32' },
+    cyber: { bgAlpha: 84, borderAlpha: 65, accent: '#ff4655', bgColor: '15,25,35' },
+    glass: { bgAlpha: 64, borderAlpha: 22, accent: '#f472b6', bgColor: '18,22,32' },
     ring:  { bgAlpha: 68, borderAlpha: 20, accent: '#ff9500', bgColor: '15,17,22' },
-    pixel: { bgAlpha: 82, borderAlpha: 85, accent: '#ff2d55', bgColor: '24,28,34' }
+    pixel: { bgAlpha: 82, borderAlpha: 85, accent: '#ff4655', bgColor: '24,28,34' }
   };
 
   var DEFAULTS = {
@@ -589,9 +912,25 @@
   var zoneMetaEl = document.getElementById('zone-meta');
   var heartSlotEl = document.getElementById('heart-slot');
   var heartSvgEl = document.getElementById('heart-svg');
+  var heartBeatGroupEl = document.getElementById('heart-beat-group');
+  var cloveChibiGroupEl = document.getElementById('clove-chibi-group');
+  var cloveHeadEl = document.getElementById('clove-head');
+  var wingLeftEl = document.getElementById('wing-left');
+  var wingRightEl = document.getElementById('wing-right');
+  var cloveAhogeEl = document.getElementById('clove-ahoge');
+  var cloveAuraRingEl = document.getElementById('clove-aura-ring');
+  var bfly1El = document.getElementById('bfly-1');
+  var bfly2El = document.getElementById('bfly-2');
+  var heartStopA = document.getElementById('heart-stop-a');
+  var heartStopB = document.getElementById('heart-stop-b');
+  var heartStopC = document.getElementById('heart-stop-c');
+  var wingStopA = document.getElementById('wing-stop-a');
+  var wingStopB = document.getElementById('wing-stop-b');
+  var wingStopC = document.getElementById('wing-stop-c');
   var ringArcEl = document.getElementById('ring-arc');
   var waveWrapEl = document.getElementById('wave-wrap');
   var ecgPathEl = document.getElementById('ecg-path');
+  var ecgPathGlowEl = document.getElementById('ecg-path-glow');
   var ecgDotEl = document.getElementById('ecg-dot');
   var ecgDotGlowEl = document.getElementById('ecg-dot-glow');
   var ecgStop0El = document.getElementById('ecg-stop-0');
@@ -602,18 +941,50 @@
   var currentAppliedU = 68;
   var lastStaleFit = null;
 
+  function tierForBpm(bpm, stale) {
+    if (stale || !bpm || bpm <= 0) return 'low';
+    if (bpm >= 135) return 'high';
+    if (bpm >= 100) return 'mid';
+    return 'low';
+  }
+
   function zoneInfo(bpm) {
+    var tier = tierForBpm(bpm, !bpm || bpm <= 0);
     if (!bpm || bpm <= 0) {
       var td = THEME_DEFAULTS[settings.theme] || THEME_DEFAULTS.neon;
-      return { color: settings.zoneColor ? td.accent : settings.customColor, label: '等待信号' };
+      return { tier: 'low', color: settings.zoneColor ? '#38bdf8' : settings.customColor, heart: ['#38bdf8', '#818cf8', '#a855f7'] };
     }
     if (!settings.zoneColor) {
-      return { color: settings.customColor, label: bpm + ' BPM' };
+      var c = settings.customColor;
+      return { tier: tier, color: c, heart: [c, '#e879f9', '#7c3aed'] };
     }
-    if (bpm < 100) return { color: settings.theme === 'ecg' ? '#28ff7e' : '#38bdf8', label: '静息区间' };
-    if (bpm < 130) return { color: '#22c55e', label: '热身燃脂' };
-    if (bpm < 160) return { color: '#f59e0b', label: '有氧激战' };
-    return { color: '#ff3b6b', label: '高能爆表' };
+    if (tier === 'low') {
+      var lowColor = settings.theme === 'ecg' ? '#28ff7e' : '#38bdf8';
+      return { tier: 'low', color: lowColor, heart: [lowColor, '#818cf8', '#a855f7'] };
+    }
+    if (tier === 'mid') {
+      return { tier: 'mid', color: '#e879f9', heart: ['#f472b6', '#e879f9', '#9333ea'] };
+    }
+    return { tier: 'high', color: '#ff4655', heart: ['#ff4655', '#ec4899', '#7e22ce'] };
+  }
+
+  function syncTierVisuals(bpm, stale) {
+    var z = zoneInfo(stale ? 0 : bpm);
+    document.body.setAttribute('data-tier', z.tier);
+    document.body.setAttribute('data-stale', stale ? '1' : '0');
+    root.style.setProperty('--accent', z.color);
+    root.style.setProperty('--accent-glow', 'rgba(' + hexToRgb(z.color) + ',0.56)');
+    if (heartStopA && heartStopB && heartStopC) {
+      heartStopA.setAttribute('stop-color', z.heart[0]);
+      heartStopB.setAttribute('stop-color', z.heart[1]);
+      heartStopC.setAttribute('stop-color', z.heart[2]);
+    }
+    if (wingStopA && wingStopB && wingStopC) {
+      wingStopA.setAttribute('stop-color', z.heart[0]);
+      wingStopB.setAttribute('stop-color', z.heart[1]);
+      wingStopC.setAttribute('stop-color', z.heart[2]);
+    }
+    return z;
   }
 
   function hexToRgb(hex) {
@@ -670,9 +1041,7 @@
     document.body.setAttribute('data-transparent', (effectiveBg === 0 && effectiveBorder === 0) ? '1' : '0');
     root.style.setProperty('--card-bg', 'rgba(' + td.bgColor + ',' + (effectiveBg / 100).toFixed(2) + ')');
 
-    var z = zoneInfo(state.stale ? 0 : state.bpm);
-    root.style.setProperty('--accent', z.color);
-    root.style.setProperty('--accent-glow', 'rgba(' + hexToRgb(z.color) + ',0.52)');
+    var z = syncTierVisuals(state.bpm, state.stale);
     root.style.setProperty('--card-border', 'rgba(' + hexToRgb(z.color) + ',' + (effectiveBorder / 100).toFixed(2) + ')');
 
     heartSlotEl.classList.toggle('hidden', !settings.showHeart);
@@ -703,24 +1072,18 @@
 
     if (!isStale) {
       bpmValEl.textContent = String(rawBpm);
-      var z = zoneInfo(rawBpm);
-      var contactSuffix = state.sensorContact === false ? ' · 未贴合' : '';
-      var mockSuffix = data.mock === true ? ' · 模拟流' : '';
-      zoneMetaEl.textContent = z.label + contactSuffix + mockSuffix;
       var pct = clamp((rawBpm - 40) / 160, 0.05, 1);
-      ringArcEl.setAttribute('stroke-dashoffset', (263.89 * (1 - pct)).toFixed(1));
+      ringArcEl.setAttribute('stroke-dashoffset', (282.74 * (1 - pct)).toFixed(1));
     } else {
-      // Keep red heart beating calmly on `--` so viewers don't think something crashed.
       bpmValEl.textContent = '--';
-      zoneMetaEl.textContent = data.device && data.device.indexOf('等待') !== -1
-        ? data.device
-        : (state.connected ? '等待心率信号' : '等待手环/手机连接');
       ringArcEl.setAttribute('stroke-dashoffset', '220');
     }
 
-    var zNow = zoneInfo(isStale ? 0 : rawBpm);
-    root.style.setProperty('--accent', zNow.color);
-    root.style.setProperty('--accent-glow', 'rgba(' + hexToRgb(zNow.color) + ',0.52)');
+    var td = THEME_DEFAULTS[settings.theme] || THEME_DEFAULTS.neon;
+    var effectiveBg = settings.bgAlpha >= 0 ? settings.bgAlpha : td.bgAlpha;
+    var effectiveBorder = effectiveBg === 0 ? 0 : td.borderAlpha;
+    var zNow = syncTierVisuals(rawBpm, isStale);
+    root.style.setProperty('--card-border', 'rgba(' + hexToRgb(zNow.color) + ',' + (effectiveBorder / 100).toFixed(2) + ')');
 
     var shouldRefit = lastStaleFit !== isStale ||
       (widgetEl && widgetEl.getBoundingClientRect().width > (window.innerWidth - 6));
@@ -820,8 +1183,51 @@
     // Lub-dub heartbeat scale curve
     var lub = Math.exp(-Math.pow(state.phase - 0.24, 2) / 0.0025);
     var dub = 0.52 * Math.exp(-Math.pow(state.phase - 0.42, 2) / 0.0038);
-    var scale = 1.0 + 0.22 * (lub + dub);
-    heartSvgEl.style.transform = 'scale(' + scale.toFixed(4) + ')';
+    var beatPulse = lub + dub;
+    var tier = tierForBpm(state.bpm, state.stale);
+    var beatGain = tier === 'high' ? 0.21 : (tier === 'mid' ? 0.16 : 0.11);
+    var heartScale = 1.0 + beatGain * beatPulse;
+
+    if (heartBeatGroupEl) {
+      heartBeatGroupEl.style.transform = 'scale(' + heartScale.toFixed(4) + ')';
+    }
+    if (cloveChibiGroupEl) {
+      var bounceY = (tier === 'high' ? -6.8 : (tier === 'mid' ? -4.2 : -2.2)) * beatPulse + Math.sin(now * 0.003) * 1.4;
+      var tilt = tier === 'high'
+        ? Math.sin(now * 0.032) * 3.2
+        : (tier === 'mid' ? Math.sin(now * 0.005) * 2.1 : Math.sin(now * 0.002) * 1.2);
+      cloveChibiGroupEl.style.transform = 'translateY(' + bounceY.toFixed(2) + 'px) rotate(' + tilt.toFixed(2) + 'deg)';
+    }
+    if (cloveHeadEl) {
+      var headShakeX = tier === 'high' ? Math.sin(now * 0.045) * 1.3 : 0;
+      var headSquish = 1.0 - 0.025 * beatPulse;
+      cloveHeadEl.style.transform = 'translate(' + headShakeX.toFixed(2) + 'px, 0px) scaleY(' + headSquish.toFixed(4) + ')';
+    }
+    if (wingLeftEl && wingRightEl) {
+      var flapFreq = tier === 'high' ? 0.024 : (tier === 'mid' ? 0.011 : 0.0045);
+      var flapAmp = tier === 'high' ? 0.24 : (tier === 'mid' ? 0.15 : 0.08);
+      var wingScale = (tier === 'high' ? 1.16 : (tier === 'mid' ? 1.0 : 0.72));
+      var flapX = wingScale * (1.0 - flapAmp * (0.5 + 0.5 * Math.sin(now * flapFreq)));
+      wingLeftEl.style.transform = 'scale(' + flapX.toFixed(3) + ', ' + wingScale.toFixed(3) + ')';
+      wingRightEl.style.transform = 'scale(' + flapX.toFixed(3) + ', ' + wingScale.toFixed(3) + ')';
+    }
+    if (cloveAhogeEl) {
+      var ahogeRot = Math.sin(now * (tier === 'high' ? 0.025 : 0.006)) * (tier === 'high' ? 14 : 5);
+      cloveAhogeEl.style.transform = 'rotate(' + ahogeRot.toFixed(2) + 'deg)';
+    }
+    if (cloveAuraRingEl) {
+      var auraScale = 0.96 + 0.08 * beatPulse + (tier === 'high' ? 0.05 : 0);
+      cloveAuraRingEl.setAttribute('stroke-opacity', tier === 'high' ? '0.62' : (tier === 'mid' ? '0.38' : '0.18'));
+      cloveAuraRingEl.style.transform = 'scale(' + auraScale.toFixed(3) + ') rotate(' + ((now * 0.012) % 360).toFixed(1) + 'deg)';
+      cloveAuraRingEl.style.transformOrigin = '92px 92px';
+    }
+    if (bfly1El && bfly2El) {
+      var bSpd = tier === 'high' ? 0.008 : (tier === 'mid' ? 0.004 : 0.002);
+      var by1 = 30 + Math.sin(now * bSpd) * (tier === 'high' ? 8 : 4);
+      var by2 = 36 + Math.cos(now * bSpd * 1.15) * (tier === 'high' ? 8 : 4);
+      bfly1El.setAttribute('transform', 'translate(24, ' + by1.toFixed(1) + ') rotate(' + (Math.sin(now * 0.004) * 14).toFixed(1) + ')');
+      bfly2El.setAttribute('transform', 'translate(158, ' + by2.toFixed(1) + ') rotate(' + (Math.cos(now * 0.004) * 14).toFixed(1) + ')');
+    }
 
     if (settings.showEcg) {
       var val = (!state.stale && state.bpm > 0) ? ecgAmplitude(state.phase) : 0;
@@ -831,7 +1237,7 @@
     }
 
     // Local stale watchdog (15s without packet)
-    if (!settings.demo && state.lastUpdateMs > 0 && Date.now() - state.lastUpdateMs > 15000 && !state.stale) {
+    if (!settings.demo && !params.get('bpm') && state.lastUpdateMs > 0 && Date.now() - state.lastUpdateMs > 15000 && !state.stale) {
       applySnapshot({ bpm: 0, stale: true, connected: false });
     }
 
@@ -843,27 +1249,35 @@
     var h = 68;
     var mid = h * 0.56;
     var amp = h * 0.38;
-    var accent = getComputedStyle(root).getPropertyValue('--accent').trim() || '#ff3b6b';
+    var accent = getComputedStyle(root).getPropertyValue('--accent').trim() || '#38bdf8';
 
     ecgStop0El.setAttribute('stop-color', accent);
     ecgStop1El.setAttribute('stop-color', accent);
     ecgDotGlowEl.setAttribute('fill', accent);
 
     var d = '';
-    var step = (w - 5) / (ecgSamples.length - 1);
+    var step = (w - 6) / (ecgSamples.length - 1);
     for (var i = 0; i < ecgSamples.length; i++) {
       var x = (i * step).toFixed(1);
       var y = (mid - ecgSamples[i] * amp).toFixed(1);
       d += (i === 0 ? 'M' : ' L') + x + ',' + y;
     }
     ecgPathEl.setAttribute('d', d);
+    if (ecgPathGlowEl) ecgPathGlowEl.setAttribute('d', d);
 
-    var headX = (w - 5).toFixed(1);
-    var headY = (mid - ecgSamples[ecgSamples.length - 1] * amp).toFixed(1);
-    ecgDotEl.setAttribute('cx', headX);
-    ecgDotEl.setAttribute('cy', headY);
-    ecgDotGlowEl.setAttribute('cx', headX);
-    ecgDotGlowEl.setAttribute('cy', headY);
+    var headX = w - 6;
+    var headY = mid - ecgSamples[ecgSamples.length - 1] * amp;
+    if (ecgDotEl) {
+      ecgDotEl.setAttribute(
+        'points',
+        headX.toFixed(1) + ',' + (headY - 4.2).toFixed(1) + ' ' +
+        (headX + 4.2).toFixed(1) + ',' + headY.toFixed(1) + ' ' +
+        headX.toFixed(1) + ',' + (headY + 4.2).toFixed(1) + ' ' +
+        (headX - 4.2).toFixed(1) + ',' + headY.toFixed(1)
+      );
+    }
+    ecgDotGlowEl.setAttribute('cx', headX.toFixed(1));
+    ecgDotGlowEl.setAttribute('cy', headY.toFixed(1));
   }
 
   // Transport manager: WebSocket -> HTTP Long-Poll -> JSONP fallback (supports file:// OBS startup order)
@@ -924,20 +1338,33 @@
     clearInterval(upgradeTimer); upgradeTimer = null;
   }
 
-  function startDemo() {
+  var previewTimer = null;
+  function startDemo(fixedBpm) {
     stopTransports();
+    clearInterval(previewTimer);
+    previewTimer = null;
     setStatus('demo', '演示模式');
-    var t = 0;
+    if (typeof fixedBpm === 'number' && fixedBpm > 0) {
+      applySnapshot({ bpm: fixedBpm, stale: false, connected: true, sensor_contact: true });
+      return;
+    }
+    var seq = [76, 82, 88, 108, 118, 126, 146, 158, 165, 114];
+    var idx = 0;
     function tick() {
-      var bpm = Math.round(96 + 28 * Math.sin(t * 0.22) + 10 * Math.sin(t * 0.07));
+      var bpm = seq[idx % seq.length];
       applySnapshot({ bpm: bpm, stale: false, connected: true, sensor_contact: true });
-      t++;
+      idx++;
     }
     tick();
-    demoTimer = setInterval(tick, 900);
+    demoTimer = setInterval(tick, 2200);
   }
 
   function startTransport() {
+    var urlBpm = parseInt(params.get('bpm') || '', 10);
+    if (urlBpm > 0) {
+      startDemo(urlBpm);
+      return;
+    }
     if (settings.demo) {
       startDemo();
       return;
@@ -1168,6 +1595,16 @@
   cfgMeta.addEventListener('change', function () {
     settings.showMeta = cfgMeta.checked; applyThemeAndStyles(); saveSettings(); pushStyleSync();
   });
+  document.querySelectorAll('.tier-preview-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var bpm = parseInt(btn.dataset.previewBpm || '78', 10);
+      settings.demo = true;
+      cfgDemo.checked = true;
+      startDemo(bpm);
+      showToast('预览 ' + bpm + ' BPM 形态 (取消演示恢复真机心率)');
+    });
+  });
+
   cfgDemo.addEventListener('change', function () {
     settings.demo = cfgDemo.checked; saveSettings(); startTransport();
   });
