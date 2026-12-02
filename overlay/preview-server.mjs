@@ -302,6 +302,7 @@ const DEFAULT_CAM_CONFIG = {
   showBar: true,
   showBrackets: true,
   bpmSync: false,
+  lockRatio: false,
   obsFit: "ratio",
   tag: "GAMING LIVE",
   userEdited: false,
@@ -335,8 +336,10 @@ function sanitizeCamConfig(raw) {
     showBar: typeof raw.showBar === "boolean" ? raw.showBar : currentCamConfig.showBar,
     showBrackets: typeof raw.showBrackets === "boolean" ? raw.showBrackets : currentCamConfig.showBrackets,
     bpmSync: typeof raw.bpmSync === "boolean" ? raw.bpmSync : currentCamConfig.bpmSync,
+    lockRatio: typeof raw.lockRatio === "boolean" ? raw.lockRatio : currentCamConfig.lockRatio,
     obsFit: raw.obsFit === "fill" ? "fill" : (raw.obsFit === "ratio" ? "ratio" : currentCamConfig.obsFit),
     tag: typeof raw.tag === "string" ? raw.tag.slice(0, 24) : currentCamConfig.tag,
+    editorId: typeof raw.editorId === "string" ? raw.editorId.slice(0, 32) : "",
     userEdited: true,
     updatedAt: Date.now()
   };
