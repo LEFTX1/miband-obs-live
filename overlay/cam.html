@@ -591,10 +591,9 @@
         </div>
 
         <div class="s-section">
-          <div class="s-head">YouTube 主播标识与动效</div>
+          <div class="s-head">直播标识与动效</div>
           <div class="s-row"><label><input type="checkbox" id="cfg-live" checked /> 左上角 LIVE 直播胶囊</label></div>
-          <div class="s-row"><label><input type="checkbox" id="cfg-play" checked /> 右上角 YouTube 播放三角角标</label></div>
-          <div class="s-row"><label><input type="checkbox" id="cfg-bar" checked /> 底部 YouTube 红线进度条装饰</label></div>
+          <div class="s-row"><label><input type="checkbox" id="cfg-bar" checked /> 底部红线进度条装饰</label></div>
           <div class="s-row"><label><input type="checkbox" id="cfg-brackets" checked /> 四角战术校准包角 + 边框流光</label></div>
           <div class="s-row"><label><input type="checkbox" id="cfg-bpm-sync" /> 💓 心率高能自动联动变红/加速</label></div>
           <div class="s-row"><span>主播角标文字 (留空隐藏)</span></div>
@@ -620,10 +619,10 @@
 
   var STORAGE_KEY = 'miband_pulse_camframe_v1';
   var PRESETS = {
-    'yt-red':    { c1: '#ff0033', c2: '#ff4d6d', corner: 'chamfer', thick: 3.5, cornerSize: 18, glow: 70, showLive: true, showPlay: true, showBar: true, showBrackets: true, tag: 'GAMING LIVE' },
-    'yt-gold':   { c1: '#fbbf24', c2: '#fde68a', corner: 'chamfer', thick: 3.0, cornerSize: 16, glow: 55, showLive: true, showPlay: true, showBar: true, showBrackets: true, tag: 'CREATOR CAM' },
-    'val-clove': { c1: '#e879f9', c2: '#38bdf8', corner: 'chamfer', thick: 3.5, cornerSize: 20, glow: 78, showLive: true, showPlay: false, showBar: true, showBrackets: true, tag: 'CLOVE // LIVE' },
-    'minimal':   { c1: '#ff0033', c2: '#f8fafc', corner: 'round',   thick: 2.0, cornerSize: 12, glow: 35, showLive: true, showPlay: false, showBar: false, showBrackets: true, tag: '' }
+    'yt-red':    { c1: '#ff0033', c2: '#ff4d6d', corner: 'chamfer', thick: 3.5, cornerSize: 18, glow: 70, showLive: true, showBar: true, showBrackets: true, tag: 'GAMING LIVE' },
+    'yt-gold':   { c1: '#fbbf24', c2: '#fde68a', corner: 'chamfer', thick: 3.0, cornerSize: 16, glow: 55, showLive: true, showBar: true, showBrackets: true, tag: 'CREATOR CAM' },
+    'val-clove': { c1: '#e879f9', c2: '#38bdf8', corner: 'chamfer', thick: 3.5, cornerSize: 20, glow: 78, showLive: true, showBar: true, showBrackets: true, tag: 'CLOVE // LIVE' },
+    'minimal':   { c1: '#ff0033', c2: '#f8fafc', corner: 'round',   thick: 2.0, cornerSize: 12, glow: 35, showLive: true, showBar: false, showBrackets: true, tag: '' }
   };
 
   var DEFAULTS = {
@@ -637,7 +636,6 @@
     c1: '#ff0033',
     c2: '#ff4d6d',
     showLive: true,
-    showPlay: true,
     showBar: true,
     showBrackets: true,
     bpmSync: false,
@@ -669,7 +667,6 @@
     if (params.get('c1')) c.c1 = params.get('c1');
     if (params.get('c2')) c.c2 = params.get('c2');
     if (params.get('live') !== null) c.showLive = params.get('live') !== '0';
-    if (params.get('play') !== null) c.showPlay = params.get('play') !== '0';
     if (params.get('bar') !== null) c.showBar = params.get('bar') !== '0';
     if (params.get('brackets') !== null) c.showBrackets = params.get('brackets') !== '0';
     if (params.get('bpmsync') !== null) c.bpmSync = params.get('bpmsync') === '1';
@@ -827,16 +824,6 @@
       out.push('</g>');
     }
 
-    // Top-right YouTube iconic play badge button
-    if (cfg.showPlay) {
-      var px = pad + fw - 38;
-      var py = pad - 12;
-      out.push('<g>');
-      out.push('<rect x="' + px + '" y="' + py + '" width="34" height="24" rx="7" fill="' + c1 + '" stroke="#0f1118" stroke-width="2"/>');
-      out.push('<polygon points="' + (px + 13) + ',' + (py + 6.5) + ' ' + (px + 24) + ',' + (py + 12) + ' ' + (px + 13) + ',' + (py + 17.5) + '" fill="#ffffff"/>');
-      out.push('</g>');
-    }
-
     // Bottom YouTube player progress bar motif along the lower rim
     if (cfg.showBar && fw > 160) {
       var bx0 = pad + Math.max(24, cs + 14);
@@ -931,7 +918,6 @@
     document.getElementById('cfg-c1').value = cfg.c1;
     document.getElementById('cfg-c2').value = cfg.c2;
     document.getElementById('cfg-live').checked = cfg.showLive;
-    document.getElementById('cfg-play').checked = cfg.showPlay;
     document.getElementById('cfg-bar').checked = cfg.showBar;
     document.getElementById('cfg-brackets').checked = cfg.showBrackets;
     document.getElementById('cfg-bpm-sync').checked = cfg.bpmSync;
@@ -1034,7 +1020,6 @@
   document.getElementById('cfg-c1').addEventListener('input', function () { cfg.c1 = this.value; saveCfg(); renderFrame(); });
   document.getElementById('cfg-c2').addEventListener('input', function () { cfg.c2 = this.value; saveCfg(); renderFrame(); });
   document.getElementById('cfg-live').addEventListener('change', function () { cfg.showLive = this.checked; saveCfg(); renderFrame(); });
-  document.getElementById('cfg-play').addEventListener('change', function () { cfg.showPlay = this.checked; saveCfg(); renderFrame(); });
   document.getElementById('cfg-bar').addEventListener('change', function () { cfg.showBar = this.checked; saveCfg(); renderFrame(); });
   document.getElementById('cfg-brackets').addEventListener('change', function () { cfg.showBrackets = this.checked; saveCfg(); renderFrame(); });
   document.getElementById('cfg-bpm-sync').addEventListener('change', function () { cfg.bpmSync = this.checked; saveCfg(); renderFrame(); });
@@ -1097,7 +1082,6 @@
     q.set('c1', cfg.c1);
     q.set('c2', cfg.c2);
     if (!cfg.showLive) q.set('live', '0');
-    if (!cfg.showPlay) q.set('play', '0');
     if (!cfg.showBar) q.set('bar', '0');
     if (!cfg.showBrackets) q.set('brackets', '0');
     if (cfg.bpmSync) q.set('bpmsync', '1');
