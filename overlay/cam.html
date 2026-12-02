@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
 <title>MiBand Studio · YouTube 游戏主播自适应摄像头框</title>
+<!--CAM_CONFIG-->
 <style>
   :root {
     --font-ui: "Bahnschrift", "DIN Next LT Pro", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
@@ -150,9 +151,9 @@
   }
 
   body.obs-clean #studio-workspace {
-    display: block;
-    width: 100%;
-    height: 100%;
+    display: flex;
+    width: 100vw;
+    height: 100vh;
   }
 
   #canvas-area {
@@ -178,6 +179,9 @@
     height: 100vh;
     padding: 0;
     margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     background: transparent !important;
     overflow: hidden;
   }
@@ -194,8 +198,8 @@
   }
 
   body.obs-clean #cam-box {
-    width: 100vw !important;
-    height: 100vh !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
     max-width: none !important;
     max-height: none !important;
   }
@@ -575,10 +579,10 @@
             <button type="button" class="chip-btn" data-corner="round">圆润圆角</button>
             <button type="button" class="chip-btn" data-corner="sharp">硬朗直角</button>
           </div>
-          <div class="s-row"><span>边框厚度</span><span class="s-val" id="lbl-thick">3.5px</span></div>
-          <input type="range" id="cfg-thick" min="1.5" max="8" step="0.5" value="3.5" />
+          <div class="s-row"><span>边框厚度</span><span class="s-val" id="lbl-thick">6px</span></div>
+          <input type="range" id="cfg-thick" min="2" max="36" step="0.5" value="6" />
           <div class="s-row"><span>倒角大小</span><span class="s-val" id="lbl-corner-size">18px</span></div>
-          <input type="range" id="cfg-corner-size" min="4" max="42" step="1" value="18" />
+          <input type="range" id="cfg-corner-size" min="4" max="60" step="1" value="18" />
           <div class="s-row"><span>外圈霓虹光晕</span><span class="s-val" id="lbl-glow">70%</span></div>
           <input type="range" id="cfg-glow" min="0" max="100" step="5" value="70" />
           <div class="s-row">
@@ -596,16 +600,16 @@
           <div class="s-row"><label><input type="checkbox" id="cfg-bar" checked /> 底部红线进度条装饰</label></div>
           <div class="s-row"><label><input type="checkbox" id="cfg-brackets" checked /> 四角战术校准包角 + 边框流光</label></div>
           <div class="s-row"><label><input type="checkbox" id="cfg-bpm-sync" /> 💓 心率高能自动联动变红/加速</label></div>
+          <div class="s-row"><label><input type="checkbox" id="cfg-obs-fit" checked /> OBS 中同步网页拖拽比例（关闭则铺满 OBS 浏览器框）</label></div>
           <div class="s-row"><span>主播角标文字 (留空隐藏)</span></div>
           <input type="text" id="cfg-tag" maxlength="24" value="GAMING LIVE" placeholder="输入频道名/ID 或留空" />
           <div class="s-row"><label><input type="checkbox" id="cfg-hide-ph" /> 隐藏预览假背景仅看透底边框</label></div>
         </div>
 
         <div class="guide-card">
-          <b>OBS 无损拉伸用法：</b><br />
-          1. 点上方<b>「复制 OBS 透明链接」</b>，在 OBS 添加<b>「浏览器」</b>源粘贴 URL。<br />
-          2. 在 OBS 浏览器源属性里把<b>宽度/高度</b>设为与摄像头一致的尺寸（如 <code>640×360</code> 或 <code>420×420</code>），框体会自动重绘保证四角与边框永不变形！<br />
-          3. 或者直接点上方<b>「导出透明 PNG」/「导出矢量 SVG」</b>以静态图像源叠加。
+          <b>OBS 实时联动用法：</b><br />
+          1. 点上方<b>「复制 OBS 透明链接」</b>（<code>/cam?obs=1</code>），在 OBS 添加<b>「浏览器」</b>源粘贴。<br />
+          2. 以后你在本网页拖动边框比例、加粗厚度（最高 36px）或换色，OBS 无需重新复制链接——画面会<b>实时联动更新</b>，点 OBS「刷新」也会读取最新尺寸与样式！
         </div>
       </aside>
     </div>
@@ -619,10 +623,10 @@
 
   var STORAGE_KEY = 'miband_pulse_camframe_v1';
   var PRESETS = {
-    'yt-red':    { c1: '#ff0033', c2: '#ff4d6d', corner: 'chamfer', thick: 3.5, cornerSize: 18, glow: 70, showLive: true, showBar: true, showBrackets: true, tag: 'GAMING LIVE' },
-    'yt-gold':   { c1: '#fbbf24', c2: '#fde68a', corner: 'chamfer', thick: 3.0, cornerSize: 16, glow: 55, showLive: true, showBar: true, showBrackets: true, tag: 'CREATOR CAM' },
-    'val-clove': { c1: '#e879f9', c2: '#38bdf8', corner: 'chamfer', thick: 3.5, cornerSize: 20, glow: 78, showLive: true, showBar: true, showBrackets: true, tag: 'CLOVE // LIVE' },
-    'minimal':   { c1: '#ff0033', c2: '#f8fafc', corner: 'round',   thick: 2.0, cornerSize: 12, glow: 35, showLive: true, showBar: false, showBrackets: true, tag: '' }
+    'yt-red':    { c1: '#ff0033', c2: '#ff4d6d', corner: 'chamfer', thick: 6, cornerSize: 18, glow: 70, showLive: true, showBar: true, showBrackets: true, tag: 'GAMING LIVE' },
+    'yt-gold':   { c1: '#fbbf24', c2: '#fde68a', corner: 'chamfer', thick: 5, cornerSize: 16, glow: 55, showLive: true, showBar: true, showBrackets: true, tag: 'CREATOR CAM' },
+    'val-clove': { c1: '#e879f9', c2: '#38bdf8', corner: 'chamfer', thick: 6, cornerSize: 20, glow: 78, showLive: true, showBar: true, showBrackets: true, tag: 'CLOVE // LIVE' },
+    'minimal':   { c1: '#ff0033', c2: '#f8fafc', corner: 'round',   thick: 3, cornerSize: 12, glow: 35, showLive: true, showBar: false, showBrackets: true, tag: '' }
   };
 
   var DEFAULTS = {
@@ -630,7 +634,7 @@
     w: 640,
     h: 360,
     corner: 'chamfer',
-    thick: 3.5,
+    thick: 6,
     cornerSize: 18,
     glow: 70,
     c1: '#ff0033',
@@ -639,30 +643,27 @@
     showBar: true,
     showBrackets: true,
     bpmSync: false,
+    obsFit: 'ratio',
     tag: 'GAMING LIVE',
     hidePh: false
   };
 
   var params = new URLSearchParams(location.search);
   var isObs = /OBS\/|obs-project\.com/i.test(navigator.userAgent) || params.get('obs') === '1';
+  var lockedToUrl = params.get('lock') === '1';
   if (isObs && params.get('panel') !== '1') {
     document.body.classList.add('obs-clean');
   }
 
   function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
 
-  function loadCfg() {
-    var c = Object.assign({}, DEFAULTS);
-    try {
-      var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-      Object.assign(c, saved);
-    } catch (e) {}
+  function applyQueryParams(c) {
     if (params.get('preset') && PRESETS[params.get('preset')]) {
       Object.assign(c, PRESETS[params.get('preset')], { preset: params.get('preset') });
     }
     if (params.get('corner')) c.corner = params.get('corner');
-    if (params.get('thick')) c.thick = clamp(parseFloat(params.get('thick')) || 3.5, 1.5, 8);
-    if (params.get('r')) c.cornerSize = clamp(parseInt(params.get('r'), 10) || 18, 4, 42);
+    if (params.get('thick')) c.thick = clamp(parseFloat(params.get('thick')) || 6, 2, 36);
+    if (params.get('r')) c.cornerSize = clamp(parseInt(params.get('r'), 10) || 18, 4, 60);
     if (params.get('glow')) c.glow = clamp(parseInt(params.get('glow'), 10), 0, 100);
     if (params.get('c1')) c.c1 = params.get('c1');
     if (params.get('c2')) c.c2 = params.get('c2');
@@ -670,18 +671,115 @@
     if (params.get('bar') !== null) c.showBar = params.get('bar') !== '0';
     if (params.get('brackets') !== null) c.showBrackets = params.get('brackets') !== '0';
     if (params.get('bpmsync') !== null) c.bpmSync = params.get('bpmsync') === '1';
+    if (params.get('obsfit') === 'fill' || params.get('obsfit') === 'ratio') c.obsFit = params.get('obsfit');
     if (params.get('tag') !== null) c.tag = params.get('tag');
     if (params.get('w')) c.w = clamp(parseInt(params.get('w'), 10) || 640, 180, 1920);
     if (params.get('h')) c.h = clamp(parseInt(params.get('h'), 10) || 360, 120, 1080);
+  }
+
+  function sanitizeIncoming(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var out = {};
+    if (raw.preset && PRESETS[raw.preset]) out.preset = raw.preset;
+    if (typeof raw.w === 'number') out.w = Math.round(clamp(raw.w, 180, 1920));
+    if (typeof raw.h === 'number') out.h = Math.round(clamp(raw.h, 120, 1080));
+    if (raw.corner === 'chamfer' || raw.corner === 'round' || raw.corner === 'sharp') out.corner = raw.corner;
+    if (typeof raw.thick === 'number') out.thick = clamp(raw.thick, 2, 36);
+    if (typeof raw.cornerSize === 'number') out.cornerSize = Math.round(clamp(raw.cornerSize, 4, 60));
+    if (typeof raw.glow === 'number') out.glow = Math.round(clamp(raw.glow, 0, 100));
+    if (typeof raw.c1 === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.c1)) out.c1 = raw.c1;
+    if (typeof raw.c2 === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.c2)) out.c2 = raw.c2;
+    if (typeof raw.showLive === 'boolean') out.showLive = raw.showLive;
+    if (typeof raw.showBar === 'boolean') out.showBar = raw.showBar;
+    if (typeof raw.showBrackets === 'boolean') out.showBrackets = raw.showBrackets;
+    if (typeof raw.bpmSync === 'boolean') out.bpmSync = raw.bpmSync;
+    if (raw.obsFit === 'fill' || raw.obsFit === 'ratio') out.obsFit = raw.obsFit;
+    if (typeof raw.tag === 'string') out.tag = raw.tag.slice(0, 24);
+    return out;
+  }
+
+  function loadCfg() {
+    var c = Object.assign({}, DEFAULTS);
+    var srv = (window.__CAM_CONFIG__ && typeof window.__CAM_CONFIG__ === 'object') ? window.__CAM_CONFIG__ : null;
+    if (!isObs) {
+      try {
+        var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        Object.assign(c, sanitizeIncoming(saved) || {});
+        if (typeof saved.hidePh === 'boolean') c.hidePh = saved.hidePh;
+      } catch (e) {}
+    }
+    if (lockedToUrl) {
+      applyQueryParams(c);
+      return c;
+    }
+    if (srv && srv.userEdited) {
+      Object.assign(c, sanitizeIncoming(srv) || {});
+    } else {
+      applyQueryParams(c);
+    }
     return c;
   }
 
   var cfg = loadCfg();
   var liveBpm = 0;
   var liveStale = true;
+  var wsConn = null;
+  var lastServerUpdatedAt = (window.__CAM_CONFIG__ && window.__CAM_CONFIG__.updatedAt) || 0;
+  var saveTimer = null;
 
-  function saveCfg() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch (e) {}
+  function buildSyncPayload() {
+    return {
+      preset: cfg.preset,
+      w: Math.round(cfg.w),
+      h: Math.round(cfg.h),
+      corner: cfg.corner,
+      thick: cfg.thick,
+      cornerSize: Math.round(cfg.cornerSize),
+      glow: Math.round(cfg.glow),
+      c1: cfg.c1,
+      c2: cfg.c2,
+      showLive: !!cfg.showLive,
+      showBar: !!cfg.showBar,
+      showBrackets: !!cfg.showBrackets,
+      bpmSync: !!cfg.bpmSync,
+      obsFit: cfg.obsFit === 'fill' ? 'fill' : 'ratio',
+      tag: String(cfg.tag || '').slice(0, 24)
+    };
+  }
+
+  function pushServerCfgNow() {
+    if (isObs || (location.protocol !== 'http:' && location.protocol !== 'https:')) return;
+    var payload = buildSyncPayload();
+    if (wsConn && wsConn.readyState === 1) {
+      try { wsConn.send(JSON.stringify({ type: 'cam_config', config: payload })); } catch (e) {}
+    }
+    try {
+      fetch('/api/cam-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: true
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  function saveCfg(immediate) {
+    if (!isObs) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch (e) {}
+      if (wsConn && wsConn.readyState === 1) {
+        try { wsConn.send(JSON.stringify({ type: 'cam_config', config: buildSyncPayload() })); } catch (e) {}
+      }
+      if (immediate) {
+        if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+        pushServerCfgNow();
+      } else {
+        if (saveTimer) clearTimeout(saveTimer);
+        saveTimer = setTimeout(function () {
+          saveTimer = null;
+          pushServerCfgNow();
+        }, 70);
+      }
+    }
   }
 
   function escXml(s) {
@@ -728,14 +826,15 @@
       ' L ' + x + ',' + (y + c1) + ' Z';
   }
 
-  function buildFrameSvgMarkup(W, H, forExport) {
+  function buildFrameSvgMarkup(W, H, forExport, strokeScale) {
     W = Math.max(120, Math.round(W));
     H = Math.max(80, Math.round(H));
-    var T = cfg.thick;
-    var pad = Math.round(clamp(Math.min(W, H) * 0.03, 10, 18));
+    var sMul = strokeScale || 1;
+    var T = clamp(cfg.thick * sMul, 2, 72);
+    var pad = Math.round(clamp(Math.max(Math.min(W, H) * 0.03, T * 0.72 + 10), 14, Math.min(W, H) * 0.24));
     var fw = Math.max(40, W - pad * 2);
     var fh = Math.max(40, H - pad * 2);
-    var cs = Math.round(clamp(cfg.cornerSize, 4, Math.min(fw, fh) * 0.24));
+    var cs = Math.round(clamp(cfg.cornerSize * sMul, 4, Math.min(fw, fh) * 0.24));
     var cols = effectiveColors();
     var c1 = cols.c1;
     var c2 = cols.c2;
@@ -743,8 +842,8 @@
     var glowDev = (3 + (cfg.glow / 100) * 6).toFixed(1);
 
     var outerD = buildFramePath(pad, pad, fw, fh, cfg.corner, cs);
-    var innerInset = T * 0.9 + 2.5;
-    var innerD = buildFramePath(pad + innerInset, pad + innerInset, fw - innerInset * 2, fh - innerInset * 2, cfg.corner, Math.max(2, cs - 3));
+    var innerInset = T * 0.52 + 2.5;
+    var innerD = buildFramePath(pad + innerInset, pad + innerInset, Math.max(20, fw - innerInset * 2), Math.max(20, fh - innerInset * 2), cfg.corner, Math.max(2, cs - 3));
     var perimApprox = 2 * (fw + fh);
     var dashLen = Math.round(Math.max(54, Math.min(fw, fh) * 0.34));
 
@@ -762,7 +861,7 @@
     out.push('</linearGradient>');
 
     if (cfg.glow > 0) {
-      out.push('<filter id="ytGlowF" x="-12%" y="-12%" width="124%" height="124%">');
+      out.push('<filter id="ytGlowF" x="-16%" y="-16%" width="132%" height="132%">');
       out.push('<feDropShadow dx="0" dy="0" stdDeviation="' + glowDev + '" flood-color="' + c1 + '" flood-opacity="' + glowAlpha + '"/>');
       out.push('</filter>');
     }
@@ -770,49 +869,48 @@
 
     // Soft outer glow halo
     if (cfg.glow > 0) {
-      out.push('<path d="' + outerD + '" fill="none" stroke="' + c1 + '" stroke-opacity="' + (cfg.glow / 220).toFixed(2) + '" stroke-width="' + (T + 5).toFixed(1) + '" filter="url(#ytGlowF)"/>');
+      out.push('<path d="' + outerD + '" fill="none" stroke="' + c1 + '" stroke-opacity="' + (cfg.glow / 210).toFixed(2) + '" stroke-width="' + (T + 6).toFixed(1) + '" filter="url(#ytGlowF)"/>');
     }
 
+    // Crisp dark contrast backing lip (keeps thick & thin frames razor sharp on bright games)
+    out.push('<path d="' + outerD + '" fill="none" stroke="#090b10" stroke-opacity="0.88" stroke-width="' + (T + 3.5).toFixed(1) + '" stroke-linejoin="round"/>');
     // Main perimeter border (center remains 100% transparent!)
     out.push('<path d="' + outerD + '" fill="none" stroke="url(#ytRimGrad)" stroke-width="' + T.toFixed(1) + '" stroke-linejoin="round"/>');
-    // Subtle dark-carbon backing contrast edge + inner hairline
-    out.push('<path d="' + innerD + '" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>');
+    // Subtle inner contrast hairline
+    out.push('<path d="' + innerD + '" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>');
 
-    // Animated perimeter neon flow gleam (paused/omitted cleanly in static export if desired)
+    // Animated perimeter neon flow gleam
     if (cfg.showBrackets && !forExport) {
-      out.push('<path d="' + outerD + '" fill="none" stroke="#ffffff" stroke-opacity="0.72" stroke-width="' + Math.max(1.6, T * 0.56).toFixed(1) + '" stroke-linecap="round" stroke-dasharray="' + dashLen + ' ' + Math.round(perimApprox) + '">');
+      var sheenW = clamp(Math.max(1.8, T * 0.38), 1.8, 7.5).toFixed(1);
+      out.push('<path d="' + outerD + '" fill="none" stroke="#ffffff" stroke-opacity="0.72" stroke-width="' + sheenW + '" stroke-linecap="round" stroke-dasharray="' + dashLen + ' ' + Math.round(perimApprox) + '">');
       out.push('<animate attributeName="stroke-dashoffset" from="0" to="-' + Math.round(perimApprox + dashLen) + '" dur="' + cols.speed + '" repeatCount="indefinite"/>');
       out.push('</path>');
     }
 
     // 4-Corner Tactical Brackets (pixel-invariant size so stretching W/H NEVER stretches corners!)
     if (cfg.showBrackets) {
-      var arm = Math.round(clamp(Math.min(fw, fh) * 0.13, 18, 34));
-      var bOff = pad - 4;
-      var bw = fw + 8;
-      var bh = fh + 8;
-      var bt = Math.max(2.6, T * 0.88).toFixed(1);
+      var arm = Math.round(clamp(Math.min(fw, fh) * 0.14, 18, 44));
+      var bracketGap = Math.round(clamp(T * 0.54 + 3, 5, pad - 2));
+      var bOff = Math.max(2, pad - bracketGap);
+      var bw = W - bOff * 2;
+      var bh = H - bOff * 2;
+      var bt = clamp(Math.max(2.8, T * 0.52), 2.8, 12).toFixed(1);
       var brk = [];
-      // Top-left
       brk.push('M ' + bOff + ',' + (bOff + arm) + ' L ' + bOff + ',' + bOff + ' L ' + (bOff + arm) + ',' + bOff);
-      // Top-right
       brk.push('M ' + (bOff + bw - arm) + ',' + bOff + ' L ' + (bOff + bw) + ',' + bOff + ' L ' + (bOff + bw) + ',' + (bOff + arm));
-      // Bottom-right
       brk.push('M ' + (bOff + bw) + ',' + (bOff + bh - arm) + ' L ' + (bOff + bw) + ',' + (bOff + bh) + ' L ' + (bOff + bw - arm) + ',' + (bOff + bh));
-      // Bottom-left
       brk.push('M ' + (bOff + arm) + ',' + (bOff + bh) + ' L ' + bOff + ',' + (bOff + bh) + ' L ' + bOff + ',' + (bOff + bh - arm));
-      out.push('<path d="' + brk.join(' ') + '" fill="none" stroke="#f8fafc" stroke-opacity="0.92" stroke-width="' + bt + '" stroke-linecap="square" stroke-linejoin="miter"/>');
-      // Corner accent ticks
+      out.push('<path d="' + brk.join(' ') + '" fill="none" stroke="#f8fafc" stroke-opacity="0.94" stroke-width="' + bt + '" stroke-linecap="square" stroke-linejoin="miter"/>');
       out.push('<path d="M ' + (bOff + 4) + ',' + (bOff + arm * 0.55) + ' L ' + (bOff + 4) + ',' + (bOff + 4) + ' L ' + (bOff + arm * 0.55) + ',' + (bOff + 4) + '" fill="none" stroke="' + c1 + '" stroke-width="2"/>');
       out.push('<path d="M ' + (bOff + bw - arm * 0.55) + ',' + (bOff + bh - 4) + ' L ' + (bOff + bw - 4) + ',' + (bOff + bh - 4) + ' L ' + (bOff + bw - 4) + ',' + (bOff + bh - arm * 0.55) + '" fill="none" stroke="' + c2 + '" stroke-width="2"/>');
     }
 
-    // Top-left YouTube LIVE pill badge
+    // Top-left LIVE pill badge
     if (cfg.showLive) {
       var lx = pad + Math.max(12, cs * 0.72);
-      var ly = pad - 11;
-      var pw = 66;
-      var ph = 22;
+      var ph = Math.round(clamp(22 + Math.max(0, T - 10) * 0.24, 22, 28));
+      var ly = Math.max(2, pad - Math.round(ph / 2));
+      var pw = 68;
       out.push('<g>');
       out.push('<rect x="' + lx + '" y="' + ly + '" width="' + pw + '" height="' + ph + '" rx="6" fill="' + c1 + '" stroke="#0f1118" stroke-width="2"/>');
       out.push('<circle cx="' + (lx + 13) + '" cy="' + (ly + ph / 2) + '" r="3.6" fill="#ffffff">');
@@ -820,7 +918,7 @@
         out.push('<animate attributeName="opacity" values="1;0.35;1" dur="1.35s" repeatCount="indefinite"/>');
       }
       out.push('</circle>');
-      out.push('<text x="' + (lx + 23) + '" y="' + (ly + 14.8) + '" fill="#ffffff" font-size="11.5" font-weight="900" font-family="Bahnschrift, Segoe UI, sans-serif" letter-spacing="1.2">LIVE</text>');
+      out.push('<text x="' + (lx + 24) + '" y="' + (ly + ph / 2 + 4.2) + '" fill="#ffffff" font-size="11.5" font-weight="900" font-family="Bahnschrift, Segoe UI, sans-serif" letter-spacing="1.2">LIVE</text>');
       out.push('</g>');
     }
 
@@ -831,11 +929,14 @@
       if (cfg.tag && cfg.tag.trim()) bx1 = Math.min(bx1, pad + fw - 148);
       if (bx1 > bx0 + 48) {
         var by = pad + fh;
+        var barH = clamp(Math.max(3.6, T * 0.34), 3.6, 10);
+        var knobR = clamp(Math.max(4.6, T * 0.38), 4.6, 11);
         var bSpan = bx1 - bx0;
         var activeLen = Math.round(bSpan * 0.72);
-        out.push('<rect x="' + bx0 + '" y="' + (by - 1.8) + '" width="' + bSpan + '" height="3.6" rx="1.8" fill="rgba(255,255,255,0.22)"/>');
-        out.push('<rect x="' + bx0 + '" y="' + (by - 1.8) + '" width="' + activeLen + '" height="3.6" rx="1.8" fill="' + c1 + '"/>');
-        out.push('<circle cx="' + (bx0 + activeLen) + '" cy="' + by + '" r="4.6" fill="' + c1 + '" stroke="#ffffff" stroke-width="1.5"/>');
+        out.push('<rect x="' + (bx0 - 2) + '" y="' + (by - barH / 2 - 2).toFixed(1) + '" width="' + (bSpan + 4) + '" height="' + (barH + 4).toFixed(1) + '" rx="' + ((barH + 4) / 2).toFixed(1) + '" fill="#090b10" fill-opacity="0.88"/>');
+        out.push('<rect x="' + bx0 + '" y="' + (by - barH / 2).toFixed(1) + '" width="' + bSpan + '" height="' + barH.toFixed(1) + '" rx="' + (barH / 2).toFixed(1) + '" fill="rgba(255,255,255,0.28)"/>');
+        out.push('<rect x="' + bx0 + '" y="' + (by - barH / 2).toFixed(1) + '" width="' + activeLen + '" height="' + barH.toFixed(1) + '" rx="' + (barH / 2).toFixed(1) + '" fill="' + c1 + '"/>');
+        out.push('<circle cx="' + (bx0 + activeLen) + '" cy="' + by + '" r="' + knobR.toFixed(1) + '" fill="' + c1 + '" stroke="#ffffff" stroke-width="1.8"/>');
       }
     }
 
@@ -844,14 +945,14 @@
     var displayTag = cols.bpmTag ? (tagStr ? (tagStr + ' · ' + cols.bpmTag) : cols.bpmTag) : tagStr;
     if (displayTag) {
       var tw = Math.max(76, Math.min(fw * 0.56, displayTag.length * 8.2 + 26));
-      var th = 23;
+      var th = Math.round(clamp(23 + Math.max(0, T - 10) * 0.22, 23, 29));
       var tx = pad + fw - tw - Math.max(12, cs * 0.65);
-      var ty = pad + fh - th / 2;
+      var ty = Math.min(H - th - 2, pad + fh - Math.round(th / 2));
       var plateD = 'M ' + (tx + 7) + ',' + ty + ' L ' + (tx + tw) + ',' + ty + ' L ' + (tx + tw - 7) + ',' + (ty + th) + ' L ' + tx + ',' + (ty + th) + ' Z';
       out.push('<g>');
-      out.push('<path d="' + plateD + '" fill="url(#ytCarbonGrad)" stroke="' + c1 + '" stroke-width="1.6"/>');
-      out.push('<rect x="' + (tx + 8) + '" y="' + (ty + 6) + '" width="3" height="11" rx="1.5" fill="' + c1 + '"/>');
-      out.push('<text x="' + (tx + tw / 2 + 2) + '" y="' + (ty + 15.2) + '" fill="#f8fafc" font-size="11" font-weight="800" font-family="Bahnschrift, Segoe UI, Microsoft YaHei, sans-serif" letter-spacing="0.9" text-anchor="middle">' + escXml(displayTag) + '</text>');
+      out.push('<path d="' + plateD + '" fill="url(#ytCarbonGrad)" stroke="' + c1 + '" stroke-width="1.8"/>');
+      out.push('<rect x="' + (tx + 8) + '" y="' + (ty + 6) + '" width="3" height="' + (th - 12) + '" rx="1.5" fill="' + c1 + '"/>');
+      out.push('<text x="' + (tx + tw / 2 + 2) + '" y="' + (ty + th / 2 + 4.0) + '" fill="#f8fafc" font-size="11" font-weight="800" font-family="Bahnschrift, Segoe UI, Microsoft YaHei, sans-serif" letter-spacing="0.9" text-anchor="middle">' + escXml(displayTag) + '</text>');
       out.push('</g>');
     }
 
@@ -874,19 +975,52 @@
 
   function renderFrame() {
     var rect = camBoxEl.getBoundingClientRect();
-    var W = Math.max(120, Math.round(rect.width || cfg.w));
-    var H = Math.max(80, Math.round(rect.height || cfg.h));
-    frameSvgEl.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-    frameSvgEl.innerHTML = buildFrameSvgMarkup(W, H, false);
+    var boxW = Math.max(120, Math.round(rect.width || cfg.w));
+    var boxH = Math.max(80, Math.round(rect.height || cfg.h));
+    if (isObs && cfg.obsFit === 'fill') {
+      var scaleRatio = clamp(Math.min(boxW, boxH) / Math.min(Math.max(120, cfg.w), Math.max(80, cfg.h)), 0.75, 4);
+      frameSvgEl.setAttribute('viewBox', '0 0 ' + boxW + ' ' + boxH);
+      frameSvgEl.innerHTML = buildFrameSvgMarkup(boxW, boxH, false, scaleRatio);
+      return;
+    }
+    var refW = Math.max(120, Math.round(cfg.w));
+    var refH = Math.max(80, Math.round(cfg.h));
+    frameSvgEl.setAttribute('viewBox', '0 0 ' + refW + ' ' + refH);
+    frameSvgEl.innerHTML = buildFrameSvgMarkup(refW, refH, false, 1);
     if (!isObs) {
-      dimReadoutEl.textContent = W + ' × ' + H + ' px (' + formatAspect(W, H) + ')';
+      var scaledNote = (boxW < refW - 2 || boxH < refH - 2) ? ' [缩放预览]' : '';
+      dimReadoutEl.textContent = refW + ' × ' + refH + ' px (' + formatAspect(refW, refH) + ')' + scaledNote;
     }
   }
 
   function applyBoxDimensions() {
-    if (isObs) return;
-    camBoxEl.style.width = cfg.w + 'px';
-    camBoxEl.style.height = cfg.h + 'px';
+    if (isObs) {
+      var VW = Math.max(120, Math.round(window.innerWidth || cfg.w));
+      var VH = Math.max(80, Math.round(window.innerHeight || cfg.h));
+      if (cfg.obsFit === 'fill') {
+        camBoxEl.style.width = VW + 'px';
+        camBoxEl.style.height = VH + 'px';
+      } else {
+        var ar = Math.max(120, cfg.w) / Math.max(80, cfg.h);
+        var fitW = VW;
+        var fitH = Math.round(VW / ar);
+        if (fitH > VH) {
+          fitH = VH;
+          fitW = Math.round(VH * ar);
+        }
+        camBoxEl.style.width = fitW + 'px';
+        camBoxEl.style.height = fitH + 'px';
+      }
+      renderFrame();
+      return;
+    }
+    var area = document.getElementById('canvas-area');
+    var areaRect = area ? area.getBoundingClientRect() : null;
+    var availW = (areaRect && areaRect.width > 120) ? (areaRect.width - 56) : cfg.w;
+    var availH = (areaRect && areaRect.height > 120) ? (areaRect.height - 64) : cfg.h;
+    var scaleDown = Math.min(1, availW / cfg.w, availH / cfg.h);
+    camBoxEl.style.width = Math.round(cfg.w * scaleDown) + 'px';
+    camBoxEl.style.height = Math.round(cfg.h * scaleDown) + 'px';
     document.getElementById('inp-w').value = String(Math.round(cfg.w));
     document.getElementById('inp-h').value = String(Math.round(cfg.h));
     renderFrame();
@@ -897,7 +1031,7 @@
     toastEl.classList.add('show');
     setTimeout(function () {
       if (toastEl.textContent === msg) toastEl.classList.remove('show');
-    }, 2400);
+    }, 2600);
   }
 
   function syncInputs() {
@@ -906,6 +1040,9 @@
     });
     document.querySelectorAll('#corner-grid .chip-btn').forEach(function (b) {
       b.classList.toggle('active', b.dataset.corner === cfg.corner);
+    });
+    document.querySelectorAll('#ratio-grid .chip-btn').forEach(function (b) {
+      b.classList.toggle('active', parseInt(b.dataset.w, 10) === Math.round(cfg.w) && parseInt(b.dataset.h, 10) === Math.round(cfg.h));
     });
     document.getElementById('inp-w').value = String(Math.round(cfg.w));
     document.getElementById('inp-h').value = String(Math.round(cfg.h));
@@ -921,24 +1058,39 @@
     document.getElementById('cfg-bar').checked = cfg.showBar;
     document.getElementById('cfg-brackets').checked = cfg.showBrackets;
     document.getElementById('cfg-bpm-sync').checked = cfg.bpmSync;
+    document.getElementById('cfg-obs-fit').checked = cfg.obsFit !== 'fill';
     document.getElementById('cfg-tag').value = cfg.tag;
     document.getElementById('cfg-hide-ph').checked = cfg.hidePh;
     phEl.classList.toggle('hidden-bg', cfg.hidePh);
   }
 
+  function applyExternalConfig(srv) {
+    if (!srv || typeof srv !== 'object' || lockedToUrl) return;
+    if (!srv.userEdited) return;
+    if (typeof srv.updatedAt === 'number' && srv.updatedAt <= lastServerUpdatedAt) return;
+    if (typeof srv.updatedAt === 'number') lastServerUpdatedAt = srv.updatedAt;
+    var clean = sanitizeIncoming(srv);
+    if (!clean) return;
+    Object.assign(cfg, clean);
+    if (!isObs) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch (e) {}
+      syncInputs();
+    }
+    applyBoxDimensions();
+  }
+
   // Interactive resize handles (drag right / bottom / corner freely!)
+  var dragState = null;
   if (!isObs) {
-    var dragState = null;
     document.querySelectorAll('.resize-handle').forEach(function (h) {
       h.addEventListener('pointerdown', function (e) {
         e.preventDefault();
-        var rect = camBoxEl.getBoundingClientRect();
         dragState = {
           dir: h.dataset.dir,
           startX: e.clientX,
           startY: e.clientY,
-          startW: rect.width,
-          startH: rect.height
+          startW: Math.round(cfg.w),
+          startH: Math.round(cfg.h)
         };
       });
     });
@@ -948,18 +1100,19 @@
       var maxW = Math.max(240, Math.round(areaRect.width - 56));
       var maxH = Math.max(180, Math.round(areaRect.height - 64));
       if (dragState.dir === 'r' || dragState.dir === 'br') {
-        cfg.w = Math.round(clamp(dragState.startW + (e.clientX - dragState.startX) * 1.4, 180, Math.min(1920, maxW)));
+        cfg.w = Math.round(clamp(dragState.startW + (e.clientX - dragState.startX) * 2, 180, Math.min(1920, maxW)));
       }
       if (dragState.dir === 'b' || dragState.dir === 'br') {
-        cfg.h = Math.round(clamp(dragState.startH + (e.clientY - dragState.startY) * 1.4, 120, Math.min(1080, maxH)));
+        cfg.h = Math.round(clamp(dragState.startH + (e.clientY - dragState.startY) * 2, 120, Math.min(1080, maxH)));
       }
       document.querySelectorAll('#ratio-grid .chip-btn').forEach(function (x) { x.classList.remove('active'); });
       applyBoxDimensions();
+      saveCfg(false);
     });
     window.addEventListener('pointerup', function () {
       if (dragState) {
         dragState = null;
-        saveCfg();
+        saveCfg(true);
       }
     });
   }
@@ -972,7 +1125,7 @@
     if (!p) return;
     Object.assign(cfg, p, { preset: b.dataset.preset });
     syncInputs();
-    saveCfg();
+    saveCfg(true);
     renderFrame();
   });
 
@@ -982,59 +1135,68 @@
     cfg.w = parseInt(b.dataset.w, 10) || 640;
     cfg.h = parseInt(b.dataset.h, 10) || 360;
     document.querySelectorAll('#ratio-grid .chip-btn').forEach(function (x) { x.classList.toggle('active', x === b); });
-    saveCfg();
+    saveCfg(true);
     applyBoxDimensions();
   });
 
   document.getElementById('inp-w').addEventListener('change', function () {
     cfg.w = clamp(parseInt(this.value, 10) || 640, 180, 1920);
-    saveCfg(); applyBoxDimensions();
+    document.querySelectorAll('#ratio-grid .chip-btn').forEach(function (x) { x.classList.remove('active'); });
+    saveCfg(true); applyBoxDimensions();
   });
   document.getElementById('inp-h').addEventListener('change', function () {
     cfg.h = clamp(parseInt(this.value, 10) || 360, 120, 1080);
-    saveCfg(); applyBoxDimensions();
+    document.querySelectorAll('#ratio-grid .chip-btn').forEach(function (x) { x.classList.remove('active'); });
+    saveCfg(true); applyBoxDimensions();
   });
 
   document.getElementById('corner-grid').addEventListener('click', function (e) {
     var b = e.target.closest('.chip-btn[data-corner]');
     if (!b) return;
     cfg.corner = b.dataset.corner;
-    syncInputs(); saveCfg(); renderFrame();
+    syncInputs(); saveCfg(true); renderFrame();
   });
 
   document.getElementById('cfg-thick').addEventListener('input', function () {
     cfg.thick = parseFloat(this.value);
     document.getElementById('lbl-thick').textContent = cfg.thick + 'px';
-    saveCfg(); renderFrame();
+    saveCfg(false); renderFrame();
   });
+  document.getElementById('cfg-thick').addEventListener('change', function () { saveCfg(true); });
   document.getElementById('cfg-corner-size').addEventListener('input', function () {
     cfg.cornerSize = parseInt(this.value, 10);
     document.getElementById('lbl-corner-size').textContent = cfg.cornerSize + 'px';
-    saveCfg(); renderFrame();
+    saveCfg(false); renderFrame();
   });
+  document.getElementById('cfg-corner-size').addEventListener('change', function () { saveCfg(true); });
   document.getElementById('cfg-glow').addEventListener('input', function () {
     cfg.glow = parseInt(this.value, 10);
     document.getElementById('lbl-glow').textContent = cfg.glow + '%';
-    saveCfg(); renderFrame();
+    saveCfg(false); renderFrame();
   });
-  document.getElementById('cfg-c1').addEventListener('input', function () { cfg.c1 = this.value; saveCfg(); renderFrame(); });
-  document.getElementById('cfg-c2').addEventListener('input', function () { cfg.c2 = this.value; saveCfg(); renderFrame(); });
-  document.getElementById('cfg-live').addEventListener('change', function () { cfg.showLive = this.checked; saveCfg(); renderFrame(); });
-  document.getElementById('cfg-bar').addEventListener('change', function () { cfg.showBar = this.checked; saveCfg(); renderFrame(); });
-  document.getElementById('cfg-brackets').addEventListener('change', function () { cfg.showBrackets = this.checked; saveCfg(); renderFrame(); });
-  document.getElementById('cfg-bpm-sync').addEventListener('change', function () { cfg.bpmSync = this.checked; saveCfg(); renderFrame(); });
-  document.getElementById('cfg-tag').addEventListener('input', function () { cfg.tag = this.value; saveCfg(); renderFrame(); });
+  document.getElementById('cfg-glow').addEventListener('change', function () { saveCfg(true); });
+  document.getElementById('cfg-c1').addEventListener('input', function () { cfg.c1 = this.value; saveCfg(false); renderFrame(); });
+  document.getElementById('cfg-c1').addEventListener('change', function () { saveCfg(true); });
+  document.getElementById('cfg-c2').addEventListener('input', function () { cfg.c2 = this.value; saveCfg(false); renderFrame(); });
+  document.getElementById('cfg-c2').addEventListener('change', function () { saveCfg(true); });
+  document.getElementById('cfg-live').addEventListener('change', function () { cfg.showLive = this.checked; saveCfg(true); renderFrame(); });
+  document.getElementById('cfg-bar').addEventListener('change', function () { cfg.showBar = this.checked; saveCfg(true); renderFrame(); });
+  document.getElementById('cfg-brackets').addEventListener('change', function () { cfg.showBrackets = this.checked; saveCfg(true); renderFrame(); });
+  document.getElementById('cfg-bpm-sync').addEventListener('change', function () { cfg.bpmSync = this.checked; saveCfg(true); renderFrame(); });
+  document.getElementById('cfg-obs-fit').addEventListener('change', function () { cfg.obsFit = this.checked ? 'ratio' : 'fill'; saveCfg(true); });
+  document.getElementById('cfg-tag').addEventListener('input', function () { cfg.tag = this.value; saveCfg(false); renderFrame(); });
+  document.getElementById('cfg-tag').addEventListener('change', function () { saveCfg(true); });
   document.getElementById('cfg-hide-ph').addEventListener('change', function () {
-    cfg.hidePh = this.checked; phEl.classList.toggle('hidden-bg', cfg.hidePh); saveCfg();
+    cfg.hidePh = this.checked; phEl.classList.toggle('hidden-bg', cfg.hidePh); saveCfg(true);
   });
 
-  // Export Standalone Vector SVG (at current stretched W x H)
+  // Export Standalone Vector SVG (at exact target cfg.w x cfg.h)
   document.getElementById('btn-export-svg').addEventListener('click', function () {
-    var W = Math.round(camBoxEl.getBoundingClientRect().width || cfg.w);
-    var H = Math.round(camBoxEl.getBoundingClientRect().height || cfg.h);
+    var W = Math.max(120, Math.round(cfg.w));
+    var H = Math.max(80, Math.round(cfg.h));
     var svgDoc = '<?xml version="1.0" encoding="UTF-8"?>\n' +
       '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">\n' +
-      buildFrameSvgMarkup(W, H, true) + '\n</svg>';
+      buildFrameSvgMarkup(W, H, true, 1) + '\n</svg>';
     var blob = new Blob([svgDoc], { type: 'image/svg+xml;charset=utf-8' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -1043,12 +1205,12 @@
     showToast('已导出矢量 SVG (' + W + '×' + H + ')');
   });
 
-  // Export High-DPI 2x Transparent PNG (exact current W x H ratio, clean alpha cutout)
+  // Export High-DPI 2x Transparent PNG (at exact target cfg.w x cfg.h, clean alpha cutout)
   document.getElementById('btn-export-png').addEventListener('click', function () {
-    var W = Math.round(camBoxEl.getBoundingClientRect().width || cfg.w);
-    var H = Math.round(camBoxEl.getBoundingClientRect().height || cfg.h);
+    var W = Math.max(120, Math.round(cfg.w));
+    var H = Math.max(80, Math.round(cfg.h));
     var svgDoc = '<svg xmlns="http://www.w3.org/2000/svg" width="' + (W * 2) + '" height="' + (H * 2) + '" viewBox="0 0 ' + W + ' ' + H + '">' +
-      buildFrameSvgMarkup(W, H, true) + '</svg>';
+      buildFrameSvgMarkup(W, H, true, 1) + '</svg>';
     var blob = new Blob([svgDoc], { type: 'image/svg+xml;charset=utf-8' });
     var url = URL.createObjectURL(blob);
     var img = new Image();
@@ -1072,39 +1234,39 @@
   });
 
   document.getElementById('btn-copy-obs').addEventListener('click', function () {
-    var q = new URLSearchParams();
-    q.set('obs', '1');
-    q.set('preset', cfg.preset);
-    q.set('corner', cfg.corner);
-    q.set('thick', String(cfg.thick));
-    q.set('r', String(cfg.cornerSize));
-    q.set('glow', String(cfg.glow));
-    q.set('c1', cfg.c1);
-    q.set('c2', cfg.c2);
-    if (!cfg.showLive) q.set('live', '0');
-    if (!cfg.showBar) q.set('bar', '0');
-    if (!cfg.showBrackets) q.set('brackets', '0');
-    if (cfg.bpmSync) q.set('bpmsync', '1');
-    q.set('tag', cfg.tag);
-    var finalUrl = location.href.split('?')[0] + '?' + q.toString();
+    saveCfg(true);
+    var finalUrl = location.href.split('?')[0] + '?obs=1';
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(finalUrl).then(function () {
-        showToast('已复制 OBS 透明摄像头框 URL（请设浏览器源宽高为 ' + Math.round(cfg.w) + '×' + Math.round(cfg.h) + '）');
+        showToast('已复制实时联动 OBS 链接（?obs=1）：网页改比例/厚度 OBS 自动更新');
       }).catch(function () { showToast(finalUrl); });
     } else {
       showToast(finalUrl);
     }
   });
 
-  // Optional live heart-rate accent sync via /ws + /heartrate
-  function startBpmListener() {
+  // Bidirectional /ws listener: live heart-rate accent + instant OBS cam-config sync!
+  function pollCamConfig() {
+    if (lockedToUrl || (location.protocol !== 'http:' && location.protocol !== 'https:')) return;
+    fetch('/api/cam-config', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && !dragState) applyExternalConfig(d); })
+      .catch(function () {});
+  }
+
+  function startWsSync() {
     if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
     try {
       var wsProto = location.protocol === 'https:' ? 'wss://' : 'ws://';
       var ws = new WebSocket(wsProto + location.host + '/ws');
+      wsConn = ws;
       ws.onmessage = function (ev) {
         try {
           var d = JSON.parse(ev.data);
+          if (d && d.type === 'cam_config' && d.config) {
+            if (!dragState) applyExternalConfig(d.config);
+            return;
+          }
           if (d && typeof d.bpm === 'number') {
             liveBpm = d.bpm;
             liveStale = d.stale === true || d.bpm <= 0;
@@ -1112,19 +1274,27 @@
           }
         } catch (e) {}
       };
-      ws.onclose = function () { setTimeout(startBpmListener, 5000); };
+      ws.onclose = function () {
+        if (wsConn === ws) wsConn = null;
+        setTimeout(startWsSync, 2500);
+      };
+      ws.onerror = function () { try { ws.close(); } catch (e) {} };
     } catch (e) {}
   }
 
   if (typeof ResizeObserver !== 'undefined') {
     new ResizeObserver(renderFrame).observe(camBoxEl);
   }
-  window.addEventListener('resize', renderFrame);
+  window.addEventListener('resize', applyBoxDimensions);
 
   syncInputs();
   applyBoxDimensions();
-  renderFrame();
-  startBpmListener();
+  startWsSync();
+  if (isObs && !lockedToUrl) {
+    setInterval(function () {
+      if (!wsConn || wsConn.readyState !== 1) pollCamConfig();
+    }, 3000);
+  }
 })();
 </script>
 </body>

@@ -11,6 +11,7 @@ const HTML_PATH = path.join(__dirname, "index.html");
 const CAM_HTML_PATH = path.join(__dirname, "cam.html");
 const HISTORY_DIR = process.env.HISTORY_DIR ? path.resolve(process.env.HISTORY_DIR) : path.join(__dirname, "data");
 const HISTORY_FILE = path.join(HISTORY_DIR, "pulse-history.csv");
+const CAM_CONFIG_FILE = path.join(HISTORY_DIR, "cam-config.json");
 const MAX_HISTORY_POINTS = 30000;
 const RELEASE_APK_PATH = path.resolve(__dirname, "../android/app/build/outputs/apk/release/app-release.apk");
 const DEBUG_APK_PATH = path.resolve(__dirname, "../android/app/build/outputs/apk/debug/app-debug.apk");
@@ -287,6 +288,86 @@ let currentStyle = {
 
 const VALID_THEMES = new Set(["neon", "ecg", "cyber", "glass", "ring", "pixel"]);
 
+const DEFAULT_CAM_CONFIG = {
+  preset: "yt-red",
+  w: 640,
+  h: 360,
+  corner: "chamfer",
+  thick: 6,
+  cornerSize: 18,
+  glow: 70,
+  c1: "#ff0033",
+  c2: "#ff4d6d",
+  showLive: true,
+  showBar: true,
+  showBrackets: true,
+  bpmSync: false,
+  obsFit: "ratio",
+  tag: "GAMING LIVE",
+  userEdited: false,
+  updatedAt: 0
+};
+
+let currentCamConfig = { ...DEFAULT_CAM_CONFIG };
+
+function clampNum(v, min, max, fallback) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function sanitizeCamConfig(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const presets = new Set(["yt-red", "yt-gold", "val-clove", "minimal"]);
+  const corners = new Set(["chamfer", "round", "sharp"]);
+  const hexOk = (s) => typeof s === "string" && /^#[0-9a-fA-F]{6}$/.test(s);
+  return {
+    preset: presets.has(raw.preset) ? raw.preset : currentCamConfig.preset,
+    w: Math.round(clampNum(raw.w, 180, 1920, currentCamConfig.w)),
+    h: Math.round(clampNum(raw.h, 120, 1080, currentCamConfig.h)),
+    corner: corners.has(raw.corner) ? raw.corner : currentCamConfig.corner,
+    thick: Math.round(clampNum(raw.thick, 2, 36, currentCamConfig.thick) * 2) / 2,
+    cornerSize: Math.round(clampNum(raw.cornerSize, 4, 60, currentCamConfig.cornerSize)),
+    glow: Math.round(clampNum(raw.glow, 0, 100, currentCamConfig.glow)),
+    c1: hexOk(raw.c1) ? raw.c1 : currentCamConfig.c1,
+    c2: hexOk(raw.c2) ? raw.c2 : currentCamConfig.c2,
+    showLive: typeof raw.showLive === "boolean" ? raw.showLive : currentCamConfig.showLive,
+    showBar: typeof raw.showBar === "boolean" ? raw.showBar : currentCamConfig.showBar,
+    showBrackets: typeof raw.showBrackets === "boolean" ? raw.showBrackets : currentCamConfig.showBrackets,
+    bpmSync: typeof raw.bpmSync === "boolean" ? raw.bpmSync : currentCamConfig.bpmSync,
+    obsFit: raw.obsFit === "fill" ? "fill" : (raw.obsFit === "ratio" ? "ratio" : currentCamConfig.obsFit),
+    tag: typeof raw.tag === "string" ? raw.tag.slice(0, 24) : currentCamConfig.tag,
+    userEdited: true,
+    updatedAt: Date.now()
+  };
+}
+
+function loadCamConfig() {
+  try {
+    if (!fs.existsSync(CAM_CONFIG_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(CAM_CONFIG_FILE, "utf8"));
+    const sanitized = sanitizeCamConfig(raw);
+    if (sanitized) {
+      sanitized.userEdited = raw.userEdited !== false;
+      sanitized.updatedAt = typeof raw.updatedAt === "number" ? raw.updatedAt : Date.now();
+      currentCamConfig = sanitized;
+    }
+  } catch (err) {
+    console.warn(`[CAM-CFG] Load failed: ${err.message}`);
+  }
+}
+
+function saveCamConfig() {
+  try {
+    fs.mkdirSync(HISTORY_DIR, { recursive: true });
+    fs.writeFileSync(CAM_CONFIG_FILE, JSON.stringify(currentCamConfig, null, 2), "utf8");
+  } catch (err) {
+    console.warn(`[CAM-CFG] Save failed: ${err.message}`);
+  }
+}
+
+loadCamConfig();
+
 const wsViewers = new Set();
 const wsPhoneRelays = new Set();
 const sseClients = new Set();
@@ -440,6 +521,15 @@ function broadcastStyle(excludeSocket = null) {
   }
 }
 
+function broadcastCamConfig(excludeSocket = null) {
+  const frame = encodeWsText(JSON.stringify({ type: "cam_config", config: currentCamConfig }));
+  for (const sock of wsViewers) {
+    if (sock === excludeSocket) continue;
+    if (!sock.destroyed) sock.write(frame);
+    else wsViewers.delete(sock);
+  }
+}
+
 function applyIncomingSnapshot(data) {
   if (!data || typeof data !== "object") return;
   const bpm = typeof data.bpm === "number" ? data.bpm : (typeof data.heart_rate === "number" ? data.heart_rate : 0);
@@ -541,7 +631,14 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache, no-store, must-revalidate" });
-    res.end(req.method === "HEAD" ? "" : fs.readFileSync(CAM_HTML_PATH, "utf8"));
+    if (req.method === "HEAD") {
+      res.end("");
+      return;
+    }
+    let html = fs.readFileSync(CAM_HTML_PATH, "utf8");
+    const camCfgScript = `<script>window.__CAM_CONFIG__=${JSON.stringify(currentCamConfig).replace(/</g, "\\u003c")};</script>`;
+    html = html.replace("<!--CAM_CONFIG-->", camCfgScript);
+    res.end(html);
     return;
   }
 
@@ -655,6 +752,21 @@ const server = http.createServer(async (req, res) => {
     }
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify(currentStyle));
+    return;
+  }
+
+  if (url.pathname === "/api/cam-config") {
+    if (req.method === "POST") {
+      const body = await readJsonBody(req);
+      const next = sanitizeCamConfig(body);
+      if (next) {
+        currentCamConfig = next;
+        saveCamConfig();
+        broadcastCamConfig();
+      }
+    }
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify(currentCamConfig));
     return;
   }
 
@@ -789,6 +901,7 @@ server.on("upgrade", (req, socket) => {
   wsViewers.add(socket);
   socket.write(encodeWsText(JSON.stringify(current)));
   socket.write(encodeWsText(JSON.stringify({ type: "style", style: currentStyle })));
+  socket.write(encodeWsText(JSON.stringify({ type: "cam_config", config: currentCamConfig })));
   const reader = createWsReader(
     (text) => {
       try {
@@ -798,6 +911,13 @@ server.on("upgrade", (req, socket) => {
           if (next) {
             currentStyle = next;
             broadcastStyle(socket);
+          }
+        } else if (msg.type === "cam_config" && msg.config) {
+          const next = sanitizeCamConfig(msg.config);
+          if (next) {
+            currentCamConfig = next;
+            saveCamConfig();
+            broadcastCamConfig(socket);
           }
         } else if (msg.type === "command") {
           const frame = encodeWsText(JSON.stringify(msg));
