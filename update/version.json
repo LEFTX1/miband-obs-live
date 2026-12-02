@@ -1,12 +1,17 @@
 {
-  "versionCode": 6,
-  "versionName": "1.3.1",
+  "versionCode": 7,
+  "versionName": "1.3.2",
   "forceUpdate": false,
-  "sha256": "3bce0fc72f074268eef7955b6b248571fe2beffe738c51ebddaaf159efa75ee8",
-  "sizeBytes": 8353644,
+  "sha256": "ebcf40bf1f7dd1b6679f6de8adbe66efacacd0d3f93688b83da8d90364e3a3cc",
+  "sizeBytes": 8339096,
   "repoUrl": "https://github.com/LEFTX1/miband-obs-live",
-  "changelog": "1. 重绘 Q 版大头「暮蝶(Clove)」抱爱心三形态激萌立绘：低心率「睡觉」、中心率「发呆」、高心率「激萌惊吓」（彻底告别惊悚表情，纯透明通道无绿边）\n2. 电脑端 OBS 网页与手机内置局域网网页同步升级为三态 WebP 动画立绘，匹配瓦罗兰特青蓝/紫粉/烈红能量条与心跳物理动效",
+  "changelog": "1. 重绘 155+ 高心率「激萌大眼惊吓」暮蝶立绘，三态立绘统一按爱心底端对齐，切换心率档位时卡通与爱心坐标完全固定、仅向右延伸推展\n2. 全面修复网页端与手机端时间线 Bug：10分钟/30分钟/1小时/6小时固定时间轴缩放+更早/回到最新翻页、防止自动刷新擦除锁定节点、断开间隙自动断线、高能防抖去噪、曲线点击/触屏拖动与事件类型筛选",
   "releaseHistory": [
+    {
+      "versionCode": 7,
+      "versionName": "1.3.2",
+      "notes": "1. 重绘 155+ 高心率「激萌大眼惊吓」暮蝶立绘，三态立绘统一按爱心底端对齐，切换心率档位时卡通与爱心坐标完全固定、仅向右延伸推展\n2. 全面修复网页端与手机端时间线 Bug：10分钟/30分钟/1小时/6小时固定时间轴缩放+更早/回到最新翻页、防止自动刷新擦除锁定节点、断开间隙自动断线、高能防抖去噪、曲线点击/触屏拖动与事件类型筛选"
+    },
     {
       "versionCode": 6,
       "versionName": "1.3.1",
@@ -34,9 +39,9 @@
     }
   ],
   "apkMirrors": [
-    "https://gh-proxy.com/https://github.com/LEFTX1/miband-obs-live/releases/download/v1.3.1/MiBandPulse-v1.3.1-release.apk",
-    "https://ghfast.top/https://github.com/LEFTX1/miband-obs-live/releases/download/v1.3.1/MiBandPulse-v1.3.1-release.apk",
-    "https://github.com/LEFTX1/miband-obs-live/releases/download/v1.3.1/MiBandPulse-v1.3.1-release.apk"
+    "https://gh-proxy.com/https://github.com/LEFTX1/miband-obs-live/releases/download/v1.3.2/MiBandPulse-v1.3.2-release.apk",
+    "https://ghfast.top/https://github.com/LEFTX1/miband-obs-live/releases/download/v1.3.2/MiBandPulse-v1.3.2-release.apk",
+    "https://github.com/LEFTX1/miband-obs-live/releases/download/v1.3.2/MiBandPulse-v1.3.2-release.apk"
   ],
   "fallbackPageUrl": "https://github.com/LEFTX1/miband-obs-live/releases"
 }

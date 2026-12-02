@@ -80,16 +80,38 @@ function tierOfBpm(bpm) {
   return "low";
 }
 
-function queryHistoryPayload(rangeKey = "all", maxOutputPoints = 420) {
+function queryHistoryPayload(rangeKey = "all", maxOutputPoints = 420, endMsParam = null) {
   const nowMs = Date.now();
-  const rangeMap = { "10m": 10 * 60000, "30m": 30 * 60000, "1h": 60 * 60000, "6h": 6 * 3600000 };
-  const windowMs = rangeMap[String(rangeKey || "all").toLowerCase()] || null;
-  const filtered = windowMs ? historyPoints.filter((p) => p.ts >= nowMs - windowMs) : historyPoints.slice();
+  const normalizedRange = String(rangeKey || "all").trim().toLowerCase();
+  const rangeMap = { "10m": 10 * 60000, "30m": 30 * 60000, "1h": 60 * 60000, "6h": 6 * 60 * 60000 };
+  const windowMs = rangeMap[normalizedRange] || null;
+  const totalCount = historyPoints.length;
+  const earliestTs = totalCount > 0 ? historyPoints[0].ts : 0;
+  const latestTs = totalCount > 0 ? historyPoints[totalCount - 1].ts : 0;
+
+  let windowEnd = nowMs;
+  let windowStart = earliestTs;
+  let filtered;
+  if (windowMs) {
+    const reqEnd = Number.isFinite(endMsParam) && endMsParam > 0 ? Math.min(endMsParam, nowMs) : nowMs;
+    windowEnd = reqEnd;
+    windowStart = reqEnd - windowMs;
+    filtered = historyPoints.filter((p) => p.ts >= windowStart && p.ts <= windowEnd);
+  } else {
+    filtered = historyPoints.slice();
+    windowStart = earliestTs;
+    windowEnd = latestTs;
+  }
 
   if (filtered.length === 0) {
     return {
       ok: true,
-      range: rangeKey,
+      range: normalizedRange,
+      totalCount,
+      earliestTs,
+      latestTs,
+      windowStart,
+      windowEnd,
       summary: { count: 0, minBpm: 0, minTs: 0, maxBpm: 0, maxTs: 0, avgBpm: 0, firstTs: 0, lastTs: 0, lowPct: 0, midPct: 0, highPct: 0 },
       points: [],
       events: []
@@ -150,13 +172,35 @@ function queryHistoryPayload(rangeKey = "all", maxOutputPoints = 420) {
   const firstPt = filtered[0];
   events.push({ ts: firstPt.ts, bpm: firstPt.bpm, tier: tierOfBpm(firstPt.bpm), kind: "START", title: "开始采集" });
   let prevTier = tierOfBpm(firstPt.bpm);
+  let pendingTier = null;
+  let pendingCount = 0;
   let lastTransTs = firstPt.ts;
   let lastCheckTs = firstPt.ts;
   let addedPeak = firstPt.ts === summary.maxTs;
   let addedMin = firstPt.ts === summary.minTs;
+
+  function crossesWithHysteresis(bpm, curTier, targetTier) {
+    if (targetTier === curTier) return false;
+    if (curTier === "low" && targetTier === "mid") return bpm >= 103;
+    if (curTier === "mid" && targetTier === "low") return bpm <= 96;
+    if (targetTier === "high") return bpm >= 136;
+    if (curTier === "high") return bpm <= 131;
+    return true;
+  }
+
   for (let i = 1; i < filtered.length; i++) {
+    const prevPt = filtered[i - 1];
     const p = filtered[i];
     const t = tierOfBpm(p.bpm);
+    const gapMs = p.ts - prevPt.ts;
+
+    if (gapMs > 30000) {
+      events.push({ ts: p.ts, bpm: p.bpm, tier: t, kind: "RESUME", title: `中断 ${Math.round(gapMs / 1000)}s 后恢复采集` });
+      prevTier = t;
+      pendingTier = null;
+      pendingCount = 0;
+      lastCheckTs = p.ts;
+    }
     if (!addedPeak && p.ts === summary.maxTs && summary.maxBpm > summary.minBpm) {
       addedPeak = true;
       events.push({ ts: p.ts, bpm: p.bpm, tier: t, kind: "PEAK", title: t === "high" ? "残局最高峰值" : "时段最高心率" });
@@ -165,15 +209,26 @@ function queryHistoryPayload(rangeKey = "all", maxOutputPoints = 420) {
       addedMin = true;
       events.push({ ts: p.ts, bpm: p.bpm, tier: t, kind: "LOW", title: "最低平静点" });
     }
-    if (t !== prevTier && p.ts - lastTransTs >= 8000) {
-      lastTransTs = p.ts;
-      lastCheckTs = p.ts;
-      const title = t === "high" ? "进入高能爆表" : (t === "mid" ? (prevTier === "low" ? "进入对枪升温" : "回落至对枪区") : "回落冷静区间");
-      events.push({ ts: p.ts, bpm: p.bpm, tier: t, kind: `TIER_${t.toUpperCase()}`, title });
-      prevTier = t;
-    } else if (p.ts - lastCheckTs >= 5 * 60000) {
-      lastCheckTs = p.ts;
-      events.push({ ts: p.ts, bpm: p.bpm, tier: t, kind: "TICK", title: "持续记录中" });
+    if (t !== prevTier) {
+      if (t === pendingTier) pendingCount++;
+      else { pendingTier = t; pendingCount = 1; }
+      const confirmed = crossesWithHysteresis(p.bpm, prevTier, t) || pendingCount >= 2;
+      if (confirmed && p.ts - lastTransTs >= 10000) {
+        lastTransTs = p.ts;
+        lastCheckTs = p.ts;
+        const title = t === "high" ? "进入高能爆表" : (t === "mid" ? (prevTier === "low" ? "进入对枪升温" : "回落至对枪区") : "回落冷静区间");
+        events.push({ ts: p.ts, bpm: p.bpm, tier: t, kind: `TIER_${t.toUpperCase()}`, title });
+        prevTier = t;
+        pendingTier = null;
+        pendingCount = 0;
+      }
+    } else {
+      pendingTier = null;
+      pendingCount = 0;
+      if (p.ts - lastCheckTs >= 5 * 60000) {
+        lastCheckTs = p.ts;
+        events.push({ ts: p.ts, bpm: p.bpm, tier: t, kind: "TICK", title: "持续记录中" });
+      }
     }
   }
   const tailPt = filtered[total - 1];
@@ -182,7 +237,18 @@ function queryHistoryPayload(rangeKey = "all", maxOutputPoints = 420) {
   }
   events.sort((a, b) => b.ts - a.ts);
 
-  return { ok: true, range: rangeKey, summary, points: curve, events: events.slice(0, 60) };
+  return {
+    ok: true,
+    range: normalizedRange,
+    totalCount,
+    earliestTs,
+    latestTs,
+    windowStart,
+    windowEnd,
+    summary,
+    points: curve,
+    events: events.slice(0, 60)
+  };
 }
 
 loadPersistedHistory();
@@ -587,8 +653,10 @@ const server = http.createServer(async (req, res) => {
       try { if (fs.existsSync(HISTORY_FILE)) fs.unlinkSync(HISTORY_FILE); } catch {}
     }
     const range = url.searchParams.get("range") || "all";
+    const endRaw = url.searchParams.get("end");
+    const endMs = endRaw ? Number(endRaw) : null;
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-    res.end(JSON.stringify(queryHistoryPayload(range)));
+    res.end(JSON.stringify(queryHistoryPayload(range, 420, Number.isFinite(endMs) ? endMs : null)));
     return;
   }
 

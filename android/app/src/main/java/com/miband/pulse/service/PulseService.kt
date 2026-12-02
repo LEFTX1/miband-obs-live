@@ -102,6 +102,7 @@ class PulseService : Service() {
             onStyleUpdate = { style -> updateOverlayStyle(style, fromRemote = true) },
             onMockCommand = { enable, bpm -> handleMockCommand(enable, bpm) },
             historyJsonProvider = { rangeKey -> historyStore.toApiJson(rangeKey) },
+            historyJsonWindowProvider = { rangeKey, endMs -> historyStore.toApiJson(rangeKey, endMs = endMs) },
             onClearHistory = { historyStore.clear() },
             onLog = { tag, msg, isErr -> bleManager.log(tag, msg, isErr) }
         )

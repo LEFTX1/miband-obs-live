@@ -53,8 +53,21 @@ class PulseHistoryStoreTest {
         val json = store2.toApiJson(rangeKey = "all", nowMs = t0 + 40_000L)
         val parsed = PulseJson.parseObject(json)!!
         assertTrue(parsed.bool("ok", false))
+        assertEquals(7L, parsed.num("totalCount", -1L))
         assertEquals(7L, parsed.obj("summary")?.num("count", -1L))
         assertEquals(162L, parsed.obj("summary")?.num("maxBpm", -1L))
+
+        // Hysteresis prevents 98 <-> 101 boundary oscillation spam & detects >30s RESUME gap
+        val noisy = listOf(
+            HeartRateHistoryPoint(t0, 96),
+            HeartRateHistoryPoint(t0 + 10_000L, 101),
+            HeartRateHistoryPoint(t0 + 20_000L, 98),
+            HeartRateHistoryPoint(t0 + 30_000L, 101),
+            HeartRateHistoryPoint(t0 + 75_000L, 118)
+        )
+        val noisyEvents = PulseHistoryStore.extractTimelineEvents(noisy)
+        assertTrue("Single-frame 98..101 wobble should not spam transitions", noisyEvents.none { it.kind == "TIER_MID" })
+        assertTrue("Gap > 30s should emit RESUME", noisyEvents.any { it.kind == "RESUME" })
 
         // Peak-preserving downsampling
         val many = (0 until 1000).map { idx ->

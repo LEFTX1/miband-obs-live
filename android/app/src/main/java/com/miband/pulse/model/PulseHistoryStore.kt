@@ -44,7 +44,16 @@ class PulseHistoryStore(
         ): List<HeartRateHistoryPoint> {
             val windowMs = parseRangeMs(rangeKey) ?: return all
             val cutoff = nowMs - windowMs
-            return all.filter { it.ts >= cutoff }
+            return all.filter { it.ts in cutoff..nowMs }
+        }
+
+        private fun crossesWithHysteresis(bpm: Int, curTier: HeartRateTier, targetTier: HeartRateTier): Boolean = when {
+            curTier == targetTier -> false
+            curTier == HeartRateTier.LOW && targetTier == HeartRateTier.MID -> bpm >= 103
+            curTier == HeartRateTier.MID && targetTier == HeartRateTier.LOW -> bpm <= 96
+            targetTier == HeartRateTier.HIGH -> bpm >= 136
+            curTier == HeartRateTier.HIGH -> bpm <= 131
+            else -> true
         }
 
         /**
@@ -155,14 +164,33 @@ class PulseHistoryStore(
             )
 
             var prevTier = HeartRateTier.fromBpm(first.bpm)
+            var pendingTier: HeartRateTier? = null
+            var pendingCount = 0
             var lastTransitionTs = first.ts
             var lastCheckpointTs = first.ts
             var addedPeak = first.ts == summary.maxTs
             var addedMin = first.ts == summary.minTs
 
             for (i in 1 until points.size) {
+                val prevPt = points[i - 1]
                 val p = points[i]
                 val tier = HeartRateTier.fromBpm(p.bpm)
+                val gapMs = p.ts - prevPt.ts
+                if (gapMs > 30_000L) {
+                    raw.add(
+                        HeartRateTimelineEvent(
+                            ts = p.ts,
+                            bpm = p.bpm,
+                            tier = tier,
+                            kind = "RESUME",
+                            title = "中断 ${gapMs / 1000L}s 后恢复采集"
+                        )
+                    )
+                    prevTier = tier
+                    pendingTier = null
+                    pendingCount = 0
+                    lastCheckpointTs = p.ts
+                }
                 if (!addedPeak && p.ts == summary.maxTs && summary.maxBpm > summary.minBpm) {
                     addedPeak = true
                     raw.add(
@@ -187,35 +215,48 @@ class PulseHistoryStore(
                         )
                     )
                 }
-                if (tier != prevTier && p.ts - lastTransitionTs >= 8_000L) {
-                    lastTransitionTs = p.ts
-                    lastCheckpointTs = p.ts
-                    val label = when (tier) {
-                        HeartRateTier.HIGH -> "进入高能爆表"
-                        HeartRateTier.MID -> if (prevTier == HeartRateTier.LOW) "进入对枪升温" else "回落至对枪区"
-                        HeartRateTier.LOW -> "回落冷静区间"
+                if (tier != prevTier) {
+                    if (tier == pendingTier) pendingCount++ else {
+                        pendingTier = tier
+                        pendingCount = 1
                     }
-                    raw.add(
-                        HeartRateTimelineEvent(
-                            ts = p.ts,
-                            bpm = p.bpm,
-                            tier = tier,
-                            kind = "TIER_${tier.name}",
-                            title = label
+                    val confirmed = crossesWithHysteresis(p.bpm, prevTier, tier) || pendingCount >= 2
+                    if (confirmed && p.ts - lastTransitionTs >= 8_000L) {
+                        lastTransitionTs = p.ts
+                        lastCheckpointTs = p.ts
+                        val label = when (tier) {
+                            HeartRateTier.HIGH -> "进入高能爆表"
+                            HeartRateTier.MID -> if (prevTier == HeartRateTier.LOW) "进入对枪升温" else "回落至对枪区"
+                            HeartRateTier.LOW -> "回落冷静区间"
+                        }
+                        raw.add(
+                            HeartRateTimelineEvent(
+                                ts = p.ts,
+                                bpm = p.bpm,
+                                tier = tier,
+                                kind = "TIER_${tier.name}",
+                                title = label
+                            )
                         )
-                    )
-                    prevTier = tier
-                } else if (p.ts - lastCheckpointTs >= 5 * 60_000L) {
-                    lastCheckpointTs = p.ts
-                    raw.add(
-                        HeartRateTimelineEvent(
-                            ts = p.ts,
-                            bpm = p.bpm,
-                            tier = tier,
-                            kind = "TICK",
-                            title = "持续记录中"
+                        prevTier = tier
+                        pendingTier = null
+                        pendingCount = 0
+                    }
+                } else {
+                    pendingTier = null
+                    pendingCount = 0
+                    if (p.ts - lastCheckpointTs >= 5 * 60_000L) {
+                        lastCheckpointTs = p.ts
+                        raw.add(
+                            HeartRateTimelineEvent(
+                                ts = p.ts,
+                                bpm = p.bpm,
+                                tier = tier,
+                                kind = "TICK",
+                                title = "持续记录中"
+                            )
                         )
-                    )
+                    }
                 }
             }
 
@@ -322,9 +363,18 @@ class PulseHistoryStore(
         }
     }
 
-    fun toApiJson(rangeKey: String = "all", maxCurvePoints: Int = 360, nowMs: Long = System.currentTimeMillis()): String {
+    fun toApiJson(
+        rangeKey: String = "all",
+        maxCurvePoints: Int = 360,
+        nowMs: Long = System.currentTimeMillis(),
+        endMs: Long? = null
+    ): String {
         val all = snapshotPoints()
-        val filtered = filterByRange(all, rangeKey, nowMs)
+        val windowMs = parseRangeMs(rangeKey)
+        val normalizedRange = rangeKey.trim().lowercase().ifEmpty { "all" }
+        val effectiveEnd = if (windowMs != null) (endMs?.coerceIn(1L, nowMs) ?: nowMs) else (all.lastOrNull()?.ts ?: 0L)
+        val windowStart = if (windowMs != null) (effectiveEnd - windowMs) else (all.firstOrNull()?.ts ?: 0L)
+        val filtered = filterByRange(all, normalizedRange, effectiveEnd)
         val summary = summarize(filtered)
         val curve = downsampleMinMax(filtered, maxCurvePoints)
         val events = extractTimelineEvents(filtered, maxEvents = 60)
@@ -332,7 +382,12 @@ class PulseHistoryStore(
         return buildString(4096) {
             append('{')
             append("\"ok\":true")
-            append(",\"range\":\"").append(PulseSnapshot.escapeJson(rangeKey)).append('"')
+            append(",\"range\":\"").append(PulseSnapshot.escapeJson(normalizedRange)).append('"')
+            append(",\"totalCount\":").append(all.size)
+            append(",\"earliestTs\":").append(all.firstOrNull()?.ts ?: 0L)
+            append(",\"latestTs\":").append(all.lastOrNull()?.ts ?: 0L)
+            append(",\"windowStart\":").append(windowStart)
+            append(",\"windowEnd\":").append(effectiveEnd)
             append(",\"summary\":{")
             append("\"count\":").append(summary.count)
             append(",\"minBpm\":").append(summary.minBpm)

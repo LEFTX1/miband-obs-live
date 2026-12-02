@@ -45,6 +45,7 @@ class LanRelayServer(
     private val onStyleUpdate: ((OverlayStyle) -> Unit)? = null,
     private val onMockCommand: ((Boolean?, Int?) -> Unit)? = null,
     private val historyJsonProvider: ((String) -> String)? = null,
+    private val historyJsonWindowProvider: ((String, Long?) -> String)? = null,
     private val onClearHistory: (() -> Unit)? = null,
     private val onLog: (String, String, Boolean) -> Unit = { _, _, _ -> }
 ) {
@@ -258,7 +259,9 @@ class LanRelayServer(
                         onClearHistory?.invoke()
                     }
                     val range = req.query["range"] ?: "all"
-                    val json = historyJsonProvider?.invoke(range)
+                    val endMs = req.query["end"]?.toLongOrNull()
+                    val json = historyJsonWindowProvider?.invoke(range, endMs)
+                        ?: historyJsonProvider?.invoke(range)
                         ?: "{\"ok\":true,\"range\":\"all\",\"summary\":{\"count\":0},\"points\":[],\"events\":[]}"
                     writeHttpResponse(
                         output,

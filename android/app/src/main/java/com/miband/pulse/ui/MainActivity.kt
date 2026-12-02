@@ -2421,6 +2421,7 @@ private val HISTORY_RANGES = listOf(
     "10m" to "10分钟",
     "30m" to "30分钟",
     "1h" to "1小时",
+    "6h" to "6小时",
     "all" to "全部"
 )
 
@@ -2466,8 +2467,16 @@ private fun HistoryTimelineCard(
     }
     val summary = remember(filtered) { PulseHistoryStore.summarize(filtered) }
     val curvePoints = remember(filtered) { PulseHistoryStore.downsampleMinMax(filtered, maxOutputPoints = 220) }
-    val recentEvents = remember(filtered) { PulseHistoryStore.extractTimelineEvents(filtered, maxEvents = 4) }
-    var inspectedIdx by remember(curvePoints.size, rangeKey) { mutableStateOf<Int?>(null) }
+    val recentEvents = remember(filtered) { PulseHistoryStore.extractTimelineEvents(filtered, maxEvents = 6) }
+    var inspectedTs by remember(rangeKey) { mutableStateOf<Long?>(null) }
+    val windowMs = PulseHistoryStore.parseRangeMs(rangeKey)
+    val nowMs = System.currentTimeMillis()
+    val xWindowEnd = if (windowMs != null) nowMs else null
+    val xWindowStart = if (windowMs != null) (nowMs - windowMs) else null
+    val inspectedIdx = remember(curvePoints, inspectedTs) {
+        val target = inspectedTs ?: return@remember null
+        curvePoints.indices.minByOrNull { kotlin.math.abs(curvePoints[it].ts - target) }
+    }
 
     GlassCard {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2515,7 +2524,7 @@ private fun HistoryTimelineCard(
             ) {
                 HISTORY_RANGES.forEach { (key, label) ->
                     val active = rangeKey == key
-                    Box(
+                    Row(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
@@ -2526,14 +2535,17 @@ private fun HistoryTimelineCard(
                                 RoundedCornerShape(10.dp)
                             )
                             .clickable { onSelectRange(key) }
-                            .padding(vertical = 6.dp),
-                        contentAlignment = Alignment.Center
+                            .padding(vertical = 6.dp, horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             label,
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) PulsePalette.Cyan else PulsePalette.TextSecondary
+                            color = if (active) PulsePalette.Cyan else PulsePalette.TextSecondary,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -2568,7 +2580,11 @@ private fun HistoryTimelineCard(
                 HistoryCurveCanvas(
                     points = curvePoints,
                     selectedIndex = inspectedIdx,
-                    onSelectIndex = { inspectedIdx = it },
+                    windowStartMs = xWindowStart,
+                    windowEndMs = xWindowEnd,
+                    onSelectIndex = { idx ->
+                        inspectedTs = idx?.let { curvePoints.getOrNull(it)?.ts }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(116.dp)
@@ -2587,12 +2603,13 @@ private fun HistoryTimelineCard(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         recentEvents.forEachIndexed { idx, ev ->
+                            val isSelected = inspectedTs != null && kotlin.math.abs((inspectedTs ?: 0L) - ev.ts) <= 1_000L
                             TimelineEventRow(
                                 event = ev,
                                 showConnector = idx != recentEvents.lastIndex,
+                                isSelected = isSelected,
                                 onClick = {
-                                    val nearest = curvePoints.indices.minByOrNull { kotlin.math.abs(curvePoints[it].ts - ev.ts) }
-                                    inspectedIdx = nearest
+                                    inspectedTs = if (isSelected) null else ev.ts
                                 }
                             )
                         }
@@ -2623,6 +2640,8 @@ private fun HistoryTimelineCard(
 private fun HistoryCurveCanvas(
     points: List<HeartRateHistoryPoint>,
     selectedIndex: Int?,
+    windowStartMs: Long? = null,
+    windowEndMs: Long? = null,
     onSelectIndex: (Int?) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -2647,25 +2666,34 @@ private fun HistoryCurveCanvas(
             val minBpm = minOf(minRaw - 6, 55).coerceAtLeast(35)
             val maxBpm = maxOf(maxRaw + 8, 145).coerceAtMost(220)
             val span = (maxBpm - minBpm).coerceAtLeast(20).toFloat()
+            val xStartTs = if (windowStartMs != null && windowEndMs != null && windowEndMs > windowStartMs) windowStartMs else points.first().ts
+            val xEndTs = if (windowStartMs != null && windowEndMs != null && windowEndMs > windowStartMs) windowEndMs else points.last().ts
+            val tsSpan = (xEndTs - xStartTs).coerceAtLeast(1L).toFloat()
+
+            fun nearestByTapFrac(frac: Float): Int {
+                if (xEndTs > xStartTs) {
+                    val targetTs = xStartTs + (frac * tsSpan).toLong()
+                    return points.indices.minByOrNull { kotlin.math.abs(points[it].ts - targetTs) } ?: 0
+                }
+                return (frac * (points.size - 1)).roundToInt().coerceIn(0, points.lastIndex)
+            }
 
             Column(modifier = Modifier.fillMaxSize()) {
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .pointerInput(points) {
+                        .pointerInput(points, xStartTs, xEndTs) {
                             detectTapGestures { pos ->
                                 val frac = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                val idx = (frac * (points.size - 1)).roundToInt().coerceIn(0, points.lastIndex)
-                                onSelectIndex(idx)
+                                onSelectIndex(nearestByTapFrac(frac))
                             }
                         }
-                        .pointerInput(points) {
+                        .pointerInput(points, xStartTs, xEndTs) {
                             detectHorizontalDragGestures { change, _ ->
                                 change.consume()
                                 val frac = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                val idx = (frac * (points.size - 1)).roundToInt().coerceIn(0, points.lastIndex)
-                                onSelectIndex(idx)
+                                onSelectIndex(nearestByTapFrac(frac))
                             }
                         }
                 ) {
@@ -2695,47 +2723,47 @@ private fun HistoryCurveCanvas(
                         )
                     }
 
-                    val firstTs = points.first().ts
-                    val tsSpan = (points.last().ts - firstTs).coerceAtLeast(1L).toFloat()
-                    fun xFor(idx: Int): Float = if (points.last().ts > firstTs) {
-                        ((points[idx].ts - firstTs) / tsSpan) * w
+                    fun xFor(idx: Int): Float = if (xEndTs > xStartTs) {
+                        (((points[idx].ts - xStartTs) / tsSpan).coerceIn(0f, 1f)) * w
                     } else {
                         (idx.toFloat() / (points.size - 1)) * w
                     }
 
-                    val areaPath = Path()
-                    points.forEachIndexed { idx, p ->
-                        val x = xFor(idx)
-                        val y = yFor(p.bpm)
-                        if (idx == 0) {
-                            areaPath.moveTo(x, h)
-                            areaPath.lineTo(x, y)
-                        } else {
-                            areaPath.lineTo(x, y)
-                        }
-                        if (idx == points.lastIndex) {
-                            areaPath.lineTo(x, h)
-                            areaPath.close()
-                        }
-                    }
-                    drawPath(
-                        path = areaPath,
-                        brush = Brush.verticalGradient(
-                            listOf(Color(0xFFE879F9).copy(alpha = 0.24f), PulsePalette.Cyan.copy(alpha = 0.03f))
-                        )
+                    // Split segments across >20s disconnect gaps so gaps do not create diagonal bridges
+                    val gapThresholdMs = 20_000L
+                    var runStart = 0
+                    val areaBrush = Brush.verticalGradient(
+                        listOf(Color(0xFFE879F9).copy(alpha = 0.24f), PulsePalette.Cyan.copy(alpha = 0.03f))
                     )
+                    for (i in 1..points.size) {
+                        val isBreak = (i == points.size) || (points[i].ts - points[i - 1].ts > gapThresholdMs)
+                        if (isBreak) {
+                            val runEnd = i - 1
+                            if (runEnd > runStart) {
+                                val areaPath = Path()
+                                areaPath.moveTo(xFor(runStart), h)
+                                for (k in runStart..runEnd) {
+                                    areaPath.lineTo(xFor(k), yFor(points[k].bpm))
+                                }
+                                areaPath.lineTo(xFor(runEnd), h)
+                                areaPath.close()
+                                drawPath(path = areaPath, brush = areaBrush)
 
-                    for (i in 1 until points.size) {
-                        val p0 = points[i - 1]
-                        val p1 = points[i]
-                        val segColor = tierColor(HeartRateTier.fromBpm(maxOf(p0.bpm, p1.bpm)))
-                        drawLine(
-                            color = segColor,
-                            start = Offset(xFor(i - 1), yFor(p0.bpm)),
-                            end = Offset(xFor(i), yFor(p1.bpm)),
-                            strokeWidth = 2.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
+                                for (k in (runStart + 1)..runEnd) {
+                                    val p0 = points[k - 1]
+                                    val p1 = points[k]
+                                    val segColor = tierColor(HeartRateTier.fromBpm(maxOf(p0.bpm, p1.bpm)))
+                                    drawLine(
+                                        color = segColor,
+                                        start = Offset(xFor(k - 1), yFor(p0.bpm)),
+                                        end = Offset(xFor(k), yFor(p1.bpm)),
+                                        strokeWidth = 2.dp.toPx(),
+                                        cap = StrokeCap.Round
+                                    )
+                                }
+                            }
+                            runStart = i
+                        }
                     }
 
                     val sel = selectedIndex?.coerceIn(0, points.lastIndex)
@@ -2759,9 +2787,9 @@ private fun HistoryCurveCanvas(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(formatClockHms(points.first().ts), fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = PulsePalette.TextMuted)
+                    Text(formatClockHms(xStartTs), fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = PulsePalette.TextMuted)
                     Text("虚线 100 / 135", fontSize = 9.sp, color = PulsePalette.TextMuted)
-                    Text(formatClockHms(points.last().ts), fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = PulsePalette.TextMuted)
+                    Text(formatClockHms(xEndTs), fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = PulsePalette.TextMuted)
                 }
             }
         }
@@ -2803,13 +2831,22 @@ private fun TierRatioBar(summary: HeartRateHistorySummary) {
 private fun TimelineEventRow(
     event: HeartRateTimelineEvent,
     showConnector: Boolean,
+    isSelected: Boolean = false,
     onClick: () -> Unit
 ) {
     val color = tierColor(event.tier)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (isSelected) color.copy(alpha = 0.14f) else Color.Transparent)
+            .border(
+                1.dp,
+                if (isSelected) color.copy(alpha = 0.48f) else Color.Transparent,
+                RoundedCornerShape(10.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(
@@ -2864,7 +2901,15 @@ private fun HistoryTimelineDialog(
     val summary = remember(filtered) { PulseHistoryStore.summarize(filtered) }
     val curvePoints = remember(filtered) { PulseHistoryStore.downsampleMinMax(filtered, maxOutputPoints = 360) }
     val events = remember(filtered) { PulseHistoryStore.extractTimelineEvents(filtered, maxEvents = 60) }
-    var inspectedIdx by remember(curvePoints.size, rangeKey) { mutableStateOf<Int?>(null) }
+    var inspectedTs by remember(rangeKey) { mutableStateOf<Long?>(null) }
+    val windowMs = PulseHistoryStore.parseRangeMs(rangeKey)
+    val nowMs = System.currentTimeMillis()
+    val xWindowEnd = if (windowMs != null) nowMs else null
+    val xWindowStart = if (windowMs != null) (nowMs - windowMs) else null
+    val inspectedIdx = remember(curvePoints, inspectedTs) {
+        val target = inspectedTs ?: return@remember null
+        curvePoints.indices.minByOrNull { kotlin.math.abs(curvePoints[it].ts - target) }
+    }
     var confirmClear by remember { mutableStateOf(false) }
 
     Dialog(
@@ -2910,20 +2955,21 @@ private fun HistoryTimelineDialog(
                     }
                 }
 
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     HISTORY_RANGES.forEach { (key, label) ->
                         val active = rangeKey == key
-                        Box(
+                        Row(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (active) PulsePalette.Cyan.copy(alpha = 0.2f) else PulsePalette.Well)
                                 .border(1.dp, if (active) PulsePalette.Cyan else Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
                                 .clickable { onSelectRange(key) }
-                                .padding(vertical = 7.dp),
-                            contentAlignment = Alignment.Center
+                                .padding(vertical = 7.dp, horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (active) PulsePalette.Cyan else PulsePalette.TextSecondary)
+                            Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (active) PulsePalette.Cyan else PulsePalette.TextSecondary, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -2966,7 +3012,11 @@ private fun HistoryTimelineDialog(
                     HistoryCurveCanvas(
                         points = curvePoints,
                         selectedIndex = inspectedIdx,
-                        onSelectIndex = { inspectedIdx = it },
+                        windowStartMs = xWindowStart,
+                        windowEndMs = xWindowEnd,
+                        onSelectIndex = { idx ->
+                            inspectedTs = idx?.let { curvePoints.getOrNull(it)?.ts }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(160.dp)
@@ -2988,11 +3038,13 @@ private fun HistoryTimelineDialog(
                     ) {
                         items(events.size) { idx ->
                             val ev = events[idx]
+                            val isSelected = inspectedTs != null && kotlin.math.abs((inspectedTs ?: 0L) - ev.ts) <= 1_000L
                             TimelineEventRow(
                                 event = ev,
                                 showConnector = idx != events.lastIndex,
+                                isSelected = isSelected,
                                 onClick = {
-                                    inspectedIdx = curvePoints.indices.minByOrNull { kotlin.math.abs(curvePoints[it].ts - ev.ts) }
+                                    inspectedTs = if (isSelected) null else ev.ts
                                 }
                             )
                         }
