@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HTML_PATH = path.join(__dirname, "index.html");
 const CAM_HTML_PATH = path.join(__dirname, "cam.html");
+const ASSETS_DIR = path.join(__dirname, "assets");
 const HISTORY_DIR = process.env.HISTORY_DIR ? path.resolve(process.env.HISTORY_DIR) : path.join(__dirname, "data");
 const HISTORY_FILE = path.join(HISTORY_DIR, "pulse-history.csv");
 const CAM_CONFIG_FILE = path.join(HISTORY_DIR, "cam-config.json");
@@ -624,6 +625,38 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "OPTIONS") {
     res.writeHead(204);
     res.end();
+    return;
+  }
+
+  if (url.pathname === "/favicon.ico" || url.pathname === "/favicon.svg") {
+    const assetName = url.pathname === "/favicon.ico" ? "favicon.ico" : "logo-pulse.svg";
+    const assetPath = path.join(ASSETS_DIR, assetName);
+    if (fs.existsSync(assetPath)) {
+      const data = fs.readFileSync(assetPath);
+      const contentType = assetName.endsWith(".ico") ? "image/x-icon" : "image/svg+xml; charset=utf-8";
+      res.writeHead(200, { "Content-Type": contentType, "Content-Length": data.length, "Cache-Control": "public, max-age=3600" });
+      res.end(req.method === "HEAD" ? "" : data);
+      return;
+    }
+  }
+
+  if (url.pathname.startsWith("/assets/")) {
+    const assetName = url.pathname.slice("/assets/".length);
+    if (/^[a-z0-9_-]+\.(?:png|svg|ico)$/i.test(assetName)) {
+      const assetPath = path.join(ASSETS_DIR, assetName);
+      if (fs.existsSync(assetPath) && fs.statSync(assetPath).isFile()) {
+        const data = fs.readFileSync(assetPath);
+        const low = assetName.toLowerCase();
+        const contentType = low.endsWith(".svg")
+          ? "image/svg+xml; charset=utf-8"
+          : (low.endsWith(".ico") ? "image/x-icon" : "image/png");
+        res.writeHead(200, { "Content-Type": contentType, "Content-Length": data.length, "Cache-Control": "public, max-age=3600" });
+        res.end(req.method === "HEAD" ? "" : data);
+        return;
+      }
+    }
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("asset not found");
     return;
   }
 
