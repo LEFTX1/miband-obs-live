@@ -113,7 +113,6 @@ import com.miband.pulse.model.HeartRateHistoryPoint
 import com.miband.pulse.model.HeartRateHistorySummary
 import com.miband.pulse.model.HeartRateTier
 import com.miband.pulse.model.HeartRateTimelineEvent
-import com.miband.pulse.model.OverlayStyle
 import com.miband.pulse.model.PcRelayStatus
 import com.miband.pulse.model.PulseHistoryStore
 import com.miband.pulse.model.PulseLogEntry
@@ -360,6 +359,7 @@ private fun PulseScreen(
     val filterHrs by service.bleManager.filterByHrs.collectAsState()
     val boundAddr by service.bleManager.boundDeviceAddress.collectAsState()
     val boundName by service.bleManager.boundDeviceName.collectAsState()
+    val diagnosticHint by service.bleManager.diagnosticHint.collectAsState()
 
     val serverRunning by service.relayServer.isRunning.collectAsState()
     val boundPort by service.relayServer.boundPort.collectAsState()
@@ -510,6 +510,7 @@ private fun PulseScreen(
                     filterHrs = filterHrs,
                     boundName = boundName,
                     boundAddr = boundAddr,
+                    diagnosticHint = diagnosticHint,
                     onToggleFilter = { service.bleManager.setFilterByHrs(it) },
                     onScan = {
                         if (!hasBlePerm) {
@@ -520,6 +521,7 @@ private fun PulseScreen(
                     },
                     onStopScan = { service.bleManager.stopScan() },
                     onReconnect = { service.bleManager.reconnectBoundDevice() },
+                    onForceWake = { service.bleManager.forceWakeReconnect() },
                     onDisconnect = { service.bleManager.disconnect() },
                     onForget = { service.bleManager.forgetBoundDevice() },
                     onOpenBatterySettings = {
@@ -940,9 +942,9 @@ private fun HeartRateHeroCard(
     val activeBpm = if (!snapshot.stale && snapshot.bpm > 0) snapshot.bpm else 0
     val zoneName = when {
         activeBpm == 0 -> if (snapshot.connected) "等待心率广播" else "等待设备连接"
-        activeBpm < 100 -> "静息区间"
-        activeBpm < 130 -> "热身燃脂"
-        activeBpm < 160 -> "有氧激战"
+        activeBpm < 92 -> "静息区间"
+        activeBpm < 105 -> "热身升温"
+        activeBpm < 125 -> "对枪激战"
         else -> "高能极限"
     }
 
@@ -1816,10 +1818,12 @@ private fun BandConnectionCard(
     filterHrs: Boolean,
     boundName: String?,
     boundAddr: String?,
+    diagnosticHint: String?,
     onToggleFilter: (Boolean) -> Unit,
     onScan: () -> Unit,
     onStopScan: () -> Unit,
     onReconnect: () -> Unit,
+    onForceWake: () -> Unit,
     onDisconnect: () -> Unit,
     onForget: () -> Unit,
     onOpenBatterySettings: () -> Unit
@@ -1888,6 +1892,23 @@ private fun BandConnectionCard(
                 )
             }
 
+            if (!diagnosticHint.isNullOrBlank()) {
+                Text(
+                    text = "💡 $diagnosticHint",
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp,
+                    color = Color(0xFFFDE68A),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(PulsePalette.Amber.copy(alpha = 0.12f))
+                        .border(1.dp, PulsePalette.Amber.copy(alpha = 0.42f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 11.dp, vertical = 9.dp)
+                )
+            }
+
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val btnColors = ButtonDefaults.buttonColors(
                     containerColor = if (isScanning) PulsePalette.Amber else PulsePalette.Crimson,
@@ -1926,8 +1947,29 @@ private fun BandConnectionCard(
                             .height(46.dp),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text("重连记忆手环", fontWeight = FontWeight.SemiBold, color = PulsePalette.Cyan)
+                        Text("重连记忆手环", fontWeight = FontWeight.SemiBold, color = PulsePalette.Cyan, maxLines = 1, softWrap = false)
                     }
+                }
+            }
+
+            if (isConnectedOrConnecting || !boundAddr.isNullOrBlank()) {
+                OutlinedButton(
+                    onClick = onForceWake,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, PulsePalette.Cyan.copy(alpha = 0.48f))
+                ) {
+                    Text(
+                        "⚡ 强制唤醒心率广播（软重订 → 断链重扫）",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PulsePalette.Cyan,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
@@ -2372,9 +2414,9 @@ private fun ecgAmplitude(phase: Double): Float {
 
 private fun zoneColorFor(activeBpm: Int): Color = when {
     activeBpm <= 0 -> PulsePalette.Crimson
-    activeBpm < 100 -> PulsePalette.Cyan
-    activeBpm < 130 -> PulsePalette.Emerald
-    activeBpm < 160 -> PulsePalette.Amber
+    activeBpm < 92 -> PulsePalette.Cyan
+    activeBpm < 105 -> PulsePalette.Emerald
+    activeBpm < 125 -> PulsePalette.Amber
     else -> PulsePalette.Crimson
 }
 
@@ -2702,22 +2744,22 @@ private fun HistoryCurveCanvas(
                     fun yFor(bpm: Int): Float = h - ((bpm - minBpm) / span) * (h * 0.86f) - h * 0.07f
                     val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
 
-                    if (100 in minBpm..maxBpm) {
-                        val y100 = yFor(100)
+                    if (92 in minBpm..maxBpm) {
+                        val y92 = yFor(92)
                         drawLine(
                             color = PulsePalette.Cyan.copy(alpha = 0.25f),
-                            start = Offset(0f, y100),
-                            end = Offset(w, y100),
+                            start = Offset(0f, y92),
+                            end = Offset(w, y92),
                             strokeWidth = 1.dp.toPx(),
                             pathEffect = dash
                         )
                     }
-                    if (135 in minBpm..maxBpm) {
-                        val y135 = yFor(135)
+                    if (105 in minBpm..maxBpm) {
+                        val y105 = yFor(105)
                         drawLine(
                             color = PulsePalette.Crimson.copy(alpha = 0.30f),
-                            start = Offset(0f, y135),
-                            end = Offset(w, y135),
+                            start = Offset(0f, y105),
+                            end = Offset(w, y105),
                             strokeWidth = 1.dp.toPx(),
                             pathEffect = dash
                         )
@@ -2788,7 +2830,7 @@ private fun HistoryCurveCanvas(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(formatClockHms(xStartTs), fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = PulsePalette.TextMuted)
-                    Text("虚线 100 / 135", fontSize = 9.sp, color = PulsePalette.TextMuted)
+                    Text("虚线 92 / 105", fontSize = 9.sp, color = PulsePalette.TextMuted)
                     Text(formatClockHms(xEndTs), fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = PulsePalette.TextMuted)
                 }
             }
@@ -2820,9 +2862,9 @@ private fun TierRatioBar(summary: HeartRateHistorySummary) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("冷静 <100: ${summary.lowPct}%", fontSize = 10.sp, color = PulsePalette.Cyan)
-            Text("对枪 100+: ${summary.midPct}%", fontSize = 10.sp, color = Color(0xFFE879F9))
-            Text("爆表 135+: ${summary.highPct}%", fontSize = 10.sp, color = PulsePalette.Crimson)
+            Text("冷静 <92: ${summary.lowPct}%", fontSize = 10.sp, color = PulsePalette.Cyan)
+            Text("对枪 92+: ${summary.midPct}%", fontSize = 10.sp, color = Color(0xFFE879F9))
+            Text("爆表 105+: ${summary.highPct}%", fontSize = 10.sp, color = PulsePalette.Crimson)
         }
     }
 }
